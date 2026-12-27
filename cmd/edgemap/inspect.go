@@ -11,12 +11,13 @@ import (
 )
 
 func inspectCommand() *cobra.Command {
-	return &cobra.Command{Use: "inspect [dir]", Short: "Inspect static nodes, containment and warnings", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	var varFiles []string
+	cmd := &cobra.Command{Use: "inspect [dir]", Short: "Inspect static nodes, containment and warnings", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		dir := "."
 		if len(args) > 0 {
 			dir = args[0]
 		}
-		g, err := graph.Build(cmd.Context(), parse.Terraform{}, dir)
+		g, err := graph.BuildWith(cmd.Context(), parse.Terraform{}, dir, graph.Options{VarFiles: varFiles})
 		if err != nil {
 			return err
 		}
@@ -28,7 +29,11 @@ func inspectCommand() *cobra.Command {
 		text.WriteString("NODE\tTYPE\tCONTAINER\tEDGES\tBADGES\n")
 		for _, id := range g.IDs() {
 			n := g.Nodes[id]
-			fmt.Fprintf(&text, "%s\t%s\t%s\t%d\t%s\n", id, n.Type, n.Container, counts[id], strings.Join(n.Badge, ", "))
+			badges := n.Badge
+			if n.Disabled {
+				badges = append([]string{"off"}, badges...)
+			}
+			fmt.Fprintf(&text, "%s\t%s\t%s\t%d\t%s\n", id, n.Type, n.Container, counts[id], strings.Join(badges, ", "))
 		}
 		for _, warning := range g.Warnings {
 			fmt.Fprintf(&text, "warning: %s\n", warning)
@@ -39,4 +44,6 @@ func inspectCommand() *cobra.Command {
 		}
 		return writer.Flush()
 	}}
+	cmd.Flags().StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
+	return cmd
 }

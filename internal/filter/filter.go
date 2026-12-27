@@ -8,7 +8,7 @@ import (
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 )
 
-type Options struct{ ShowIAM, ShowData, ShowSG bool }
+type Options struct{ ShowIAM, ShowData, ShowSG, ShowDisabled bool }
 
 func Apply(input *graph.Graph, options Options) *graph.Graph {
 	result := &graph.Graph{Nodes: map[string]*graph.Node{}, Warnings: append([]string(nil), input.Warnings...)}
@@ -16,7 +16,11 @@ func Apply(input *graph.Graph, options Options) *graph.Graph {
 	for id, node := range input.Nodes {
 		// A data-source VPC is still the real container of the resources placed in it;
 		// it is hidden only when nothing visible remains inside (pruned below).
-		hidden[id] = (node.Data && !node.Group && !options.ShowData) || (iam(node.Type) && !options.ShowIAM) || (sg(node.Type) && !options.ShowSG)
+		off := node.Disabled && !options.ShowDisabled
+		if off && !node.Data {
+			result.Omitted++
+		}
+		hidden[id] = off || (node.Data && !node.Group && !options.ShowData) || (iam(node.Type) && !options.ShowIAM) || (sg(node.Type) && !options.ShowSG)
 	}
 	outgoing := map[string][]string{}
 	for _, edge := range input.Edges {
@@ -46,7 +50,7 @@ func Apply(input *graph.Graph, options Options) *graph.Graph {
 			}
 			seen[target] = true
 			n := input.Nodes[target]
-			if n == nil {
+			if n == nil || n.Disabled {
 				return
 			}
 			if iam(n.Type) {

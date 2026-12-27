@@ -111,22 +111,8 @@ func walk(body *hclsyntax.Body, prefix string, data []byte, attrs map[string]sou
 }
 
 func attribute(expr hcl.Expression, data []byte) source.Attribute {
-	attr := source.Attribute{Raw: string(expr.Range().SliceBytes(data))}
-	for _, traversal := range expr.Variables() {
-		var parts []string
-		for _, step := range traversal {
-			switch step := step.(type) {
-			case hcl.TraverseRoot:
-				parts = append(parts, step.Name)
-			case hcl.TraverseAttr:
-				parts = append(parts, step.Name)
-			}
-		}
-		if len(parts) > 0 {
-			attr.References = append(attr.References, strings.Join(parts, "."))
-		}
-	}
-	sort.Strings(attr.References)
+	attr := source.Attribute{Raw: string(expr.Range().SliceBytes(data)), Expr: expr}
+	attr.References = source.References(expr)
 	if len(attr.References) != 0 || !literalExpression(expr) {
 		return attr
 	}

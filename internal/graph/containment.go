@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -46,6 +47,15 @@ func (b *builder) containment() {
 			continue
 		}
 		parents := b.references(n, "vpc_id")
+		slices.Sort(parents)
+		parents = slices.Compact(parents)
+		if n.Disabled {
+			continue
+		}
+		if len(parents) != 1 {
+			// "try(association.vpc_id, vpc.id)" names helpers beside the VPC itself.
+			parents = slices.DeleteFunc(parents, func(p string) bool { return b.graph.Nodes[p] == nil || !b.graph.Nodes[p].Group })
+		}
 		if len(parents) != 1 {
 			b.graph.Warnings = append(b.graph.Warnings, id+": unresolved VPC")
 			continue

@@ -21,6 +21,7 @@ import (
 func renderCommand() *cobra.Command {
 	var out, format, layout, title, planPath string
 	var noIcons bool
+	var varFiles []string
 	var filters filter.Options
 	cmd := &cobra.Command{Use: "render [dir]", Short: "Render static Terraform architecture", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if format != "svg" && format != "d2" {
@@ -39,7 +40,7 @@ func renderCommand() *cobra.Command {
 		if len(args) > 0 {
 			dir = args[0]
 		}
-		g, err := graph.Build(cmd.Context(), parse.Terraform{}, dir)
+		g, err := graph.BuildWith(cmd.Context(), parse.Terraform{}, dir, graph.Options{VarFiles: varFiles, KeepDisabled: planPath != "" || filters.ShowDisabled})
 		if err != nil {
 			return err
 		}
@@ -120,6 +121,8 @@ func renderCommand() *cobra.Command {
 	flags.BoolVar(&filters.ShowIAM, "show-iam", false, "Draw IAM resources")
 	flags.BoolVar(&filters.ShowData, "show-data", false, "Draw data sources")
 	flags.BoolVar(&filters.ShowSG, "show-sg", false, "Draw security groups and rules")
+	flags.BoolVar(&filters.ShowDisabled, "show-disabled", false, "Draw resources whose count or for_each makes none")
+	flags.StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
 	return cmd
 }
 
@@ -140,6 +143,9 @@ func writeOutputs(cmd *cobra.Command, warnings []string, g *graph.Graph, outputs
 	cmd.PrintErrln("wrote", strings.Join(written, " and "))
 	for _, warning := range warnings {
 		cmd.PrintErrln("warning:", warning)
+	}
+	if g.Omitted > 0 {
+		cmd.PrintErrf("%d switched-off resources left out; --show-disabled draws them\n", g.Omitted)
 	}
 	if len(g.Warnings) > 0 {
 		cmd.PrintErrf("%d static-analysis warnings; run edgemap inspect for details\n", len(g.Warnings))

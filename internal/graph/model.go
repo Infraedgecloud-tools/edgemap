@@ -8,13 +8,15 @@ import (
 )
 
 type Node struct {
-	ID         string
-	Type       string
-	Label      string
-	Container  string
-	Region     string
-	Group      bool
-	Data       bool
+	ID        string
+	Type      string
+	Label     string
+	Container string
+	Region    string
+	Group     bool
+	Data      bool
+	// Disabled marks a resource whose count or for_each makes no instances.
+	Disabled   bool
 	Badge      []string
 	Attributes map[string]source.Attribute
 	Scope      string
@@ -29,6 +31,8 @@ type Graph struct {
 	Nodes    map[string]*Node
 	Edges    []Edge
 	Warnings []string
+	// Omitted counts switched-off resources removed by the display filter.
+	Omitted int
 }
 
 func (g *Graph) IDs() []string {

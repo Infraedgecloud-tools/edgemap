@@ -12,7 +12,12 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/eval"
 	"github.com/Infraedgecloud-tools/edgemap/internal/source"
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/zclconf/go-cty/cty"
+	ctyjson "github.com/zclconf/go-cty/cty/json"
 )
 
 type builder struct {
@@ -26,6 +31,25 @@ type builder struct {
 	active     map[string]bool
 	order      []string
 	loads      int
+	options    Options
+}
+
+// Options adjusts how a configuration is read.
+type Options struct {
+	// VarFiles are extra variable files, applied after the ones Terraform loads itself.
+	VarFiles []string
+	// KeepDisabled retains references to switched-off resources, for callers with
+	// better evidence, such as a plan, about what exists.
+	KeepDisabled bool
+}
+
+// scope is what a module inherits from its caller.
+type scope struct {
+	prefix   string
+	regions  map[string]string
+	inputs   map[string]cty.Value
+	disabled bool
+	depth    int
 }
 
 // Static limits keep hostile or generated configuration from exhausting memory or time.
@@ -40,7 +64,11 @@ const (
 var errLimit = errors.New("static analysis limit exceeded")
 
 func Build(ctx context.Context, input source.Source, dir string) (*Graph, error) {
-	b := builder{expansions: map[string][]string{}, moduleDeps: map[string][]string{}, graph: &Graph{Nodes: map[string]*Node{}}, source: input, outputs: map[string][]string{}, inputs: map[string][]string{}, modules: map[string]string{}, active: map[string]bool{}}
+	return BuildWith(ctx, input, dir, Options{})
+}
+
+func BuildWith(ctx context.Context, input source.Source, dir string, options Options) (*Graph, error) {
+	b := builder{options: options, expansions: map[string][]string{}, moduleDeps: map[string][]string{}, graph: &Graph{Nodes: map[string]*Node{}}, source: input, outputs: map[string][]string{}, inputs: map[string][]string{}, modules: map[string]string{}, active: map[string]bool{}}
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -74,7 +102,12 @@ func Build(ctx context.Context, input source.Source, dir string) (*Graph, error)
 	} else if path != "" {
 		b.graph.Warnings = append(b.graph.Warnings, "cannot read installed-module manifest")
 	}
-	if err := b.load(ctx, root, "", map[string]string{"aws": "unknown"}, 0); err != nil {
+	inputs, warnings, err := eval.VarFiles(root, options.VarFiles)
+	if err != nil {
+		return nil, err
+	}
+	b.graph.Warnings = append(b.graph.Warnings, warnings...)
+	if err := b.load(ctx, root, scope{regions: map[string]string{"aws": "unknown"}, inputs: inputs}); err != nil {
 		return nil, err
 	}
 	b.containment()
@@ -85,8 +118,9 @@ func Build(ctx context.Context, input source.Source, dir string) (*Graph, error)
 	return b.graph, nil
 }
 
-func (b *builder) load(ctx context.Context, dir, scope string, inherited map[string]string, depth int) error {
-	if depth > maxDepth {
+func (b *builder) load(ctx context.Context, dir string, caller scope) error {
+	scope := caller.prefix
+	if caller.depth > maxDepth {
 		return fmt.Errorf("module nesting exceeds %d levels", maxDepth)
 	}
 	if b.loads++; b.loads > maxModuleLoads {
@@ -110,19 +144,10 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 		b.graph.Warnings = append(b.graph.Warnings, scope+warning)
 	}
 	regions := map[string]string{}
-	for key, value := range inherited {
+	for key, value := range caller.regions {
 		regions[key] = value
 	}
-	locals := map[string]source.Attribute{}
-	for _, block := range result.Blocks {
-		if block.Kind == "locals" {
-			for name, attr := range block.Attributes {
-				if attr.Literal {
-					locals["local."+name] = attr
-				}
-			}
-		}
-	}
+	module := evaluator(result.Blocks, caller.inputs)
 	for _, block := range result.Blocks {
 		if block.Kind == "provider" && block.Labels[0] == "aws" {
 			alias := textAttr(block.Attributes, "alias")
@@ -130,7 +155,7 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 			if alias != "" {
 				key += "." + alias
 			}
-			attr := resolveLiteral(block.Attributes["region"], locals)
+			attr := settle(module, "region", block.Attributes["region"])
 			region, ok := attr.Value.(string)
 			if !ok || !attr.Literal {
 				region = "unknown"
@@ -143,9 +168,13 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 	}
 	for _, block := range result.Blocks {
 		for name, attr := range block.Attributes {
-			block.Attributes[name] = resolveLiteral(attr, locals)
+			block.Attributes[name] = settle(module, name, attr)
 		}
 		switch block.Kind {
+		case "locals":
+			for name, attr := range block.Attributes {
+				b.forward(scope+"local."+name, scope, attr)
+			}
 		case "output":
 			b.outputs[scope+"output."+block.Labels[0]] = scopedRefs(scope, block.Attributes["value"].References)
 		case "resource", "data":
@@ -168,9 +197,14 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 					b.graph.Warnings = append(b.graph.Warnings, id+": unresolved provider region")
 				}
 			}
+			// The AWS provider accepts a region on each resource since version 6.
+			if own := textAttr(block.Attributes, "region"); own != "" && region != "" {
+				region = own
+			}
+			fan := instances(module, block.Attributes)
 			n := &Node{ID: id, Type: block.Labels[0], Label: block.Labels[1], Data: block.Kind == "data", Region: region, Scope: scope, Attributes: block.Attributes}
-			n.Badge = multiplicity(block.Attributes)
-			b.warnMultiplicity(id, block.Attributes)
+			n.Badge, n.Disabled = fan.badge, fan.none || caller.disabled
+			b.warnMultiplicity(id, fan)
 			// Terraform merges *_override.tf files into earlier declarations by design.
 			if previous := b.graph.Nodes[id]; previous != nil && !overrideFile(block.File) {
 				b.graph.Warnings = append(b.graph.Warnings, id+": declared more than once; using "+filepath.Base(block.File))
@@ -181,6 +215,7 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 			id := scope + "module." + name
 			src := textAttr(block.Attributes, "source")
 			version := textAttr(block.Attributes, "version")
+			fan := instances(module, block.Attributes)
 			local := strings.HasPrefix(src, "./") || strings.HasPrefix(src, "../")
 			installed := b.modules[manifestKey(id)]
 			childProviders := map[string]string{"aws": regions["aws"]}
@@ -197,11 +232,15 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 					child = filepath.Join(real, src)
 				}
 				for input, attr := range block.Attributes {
-					b.inputs[id+".var."+input] = scopedRefs(scope, attr.References)
+					b.forward(id+".var."+input, scope, attr)
 				}
-				b.warnMultiplicity(id, block.Attributes)
+				inputs := map[string]cty.Value{}
+				for name, attr := range block.Attributes {
+					inputs[name] = module.Value(attr.Expr)
+				}
+				b.warnMultiplicity(id, fan)
 				start := len(b.order)
-				if err := b.load(ctx, child, id+".", childProviders, depth+1); errors.Is(err, errLimit) {
+				if err := b.load(ctx, child, callee(id, childProviders, inputs, fan.none || caller.disabled, caller.depth+1)); errors.Is(err, errLimit) {
 					return err
 				} else if err != nil {
 					b.graph.Warnings = append(b.graph.Warnings, id+": "+err.Error())
@@ -209,7 +248,7 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 				for _, childID := range b.order[start:] {
 					b.expansions[id] = append(b.expansions[id], childID)
 					b.moduleDeps[childID] = append(b.moduleDeps[childID], scopedRefs(scope, block.Attributes["depends_on"].References)...)
-					for _, badge := range multiplicity(block.Attributes) {
+					for _, badge := range fan.badge {
 						b.graph.Nodes[childID].Badge = append(b.graph.Nodes[childID].Badge, "module "+name+" "+badge)
 					}
 				}
@@ -218,8 +257,8 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 				if version != "" {
 					label += " @ " + version
 				}
-				n := &Node{ID: id, Type: "module", Label: label, Scope: scope, Attributes: block.Attributes, Badge: multiplicity(block.Attributes)}
-				b.warnMultiplicity(id, block.Attributes)
+				n := &Node{ID: id, Type: "module", Label: label, Scope: scope, Attributes: block.Attributes, Badge: fan.badge, Disabled: fan.none || caller.disabled}
+				b.warnMultiplicity(id, fan)
 				if awsModule(src) {
 					n.Region = childProviders["aws"]
 				}
@@ -238,12 +277,64 @@ func (b *builder) load(ctx context.Context, dir, scope string, inherited map[str
 	return nil
 }
 
-func resolveLiteral(attr source.Attribute, locals map[string]source.Attribute) source.Attribute {
-	if len(attr.References) == 1 && bareExpression(attr.Raw) == attr.References[0] {
-		if local, ok := locals[attr.References[0]]; ok {
-			attr.Value = local.Value
-			attr.Literal = true
+func callee(id string, regions map[string]string, inputs map[string]cty.Value, disabled bool, depth int) scope {
+	return scope{prefix: id + ".", regions: regions, inputs: inputs, disabled: disabled, depth: depth}
+}
+
+// evaluator prepares a module's variables and locals.
+func evaluator(blocks []source.Block, inputs map[string]cty.Value) *eval.Module {
+	variables, locals := map[string]eval.Variable{}, map[string]hcl.Expression{}
+	for _, block := range blocks {
+		switch block.Kind {
+		case "variable":
+			variables[block.Labels[0]] = eval.Variable{Type: block.Attributes["type"].Expr, Default: block.Attributes["default"].Expr, Nullable: block.Attributes["nullable"].Expr}
+		case "locals":
+			for name, attr := range block.Attributes {
+				locals[name] = attr.Expr
+			}
 		}
+	}
+	return eval.NewModule(variables, locals, inputs)
+}
+
+// settled lists the attributes whose values decide placement. Only these are
+// worked out, so that other values are never held in the graph.
+var settled = map[string]bool{
+	"region": true, "map_public_ip_on_launch": true,
+	"cidr_block": true, "destination_cidr_block": true, "ipv6_cidr_block": true, "destination_ipv6_cidr_block": true,
+}
+
+// settle replaces an attribute's value with the one the files work out to.
+func settle(module *eval.Module, name string, attr source.Attribute) source.Attribute {
+	if attr.Literal || attr.Expr == nil {
+		return attr
+	}
+	if name == "tags" {
+		// Only the Name tag matters, and it can be known when other tags are not.
+		if value := module.Value(attr.Expr); value.IsKnown() && !value.IsNull() && value.CanIterateElements() {
+			for it := value.ElementIterator(); it.Next(); {
+				key, tag := it.Element()
+				if key.Type() == cty.String && key.AsString() == "Name" && tag.IsKnown() && !tag.IsNull() && tag.Type() == cty.String {
+					attr.Value = map[string]any{"Name": tag.AsString()}
+				}
+			}
+		}
+		return attr
+	}
+	if !settled[name[strings.LastIndex(name, ".")+1:]] {
+		return attr
+	}
+	value := module.Value(attr.Expr)
+	if !value.IsWhollyKnown() || value.IsNull() {
+		return attr
+	}
+	data, err := ctyjson.Marshal(value, value.Type())
+	if err != nil {
+		return attr
+	}
+	var decoded any
+	if json.Unmarshal(data, &decoded) == nil {
+		attr.Value, attr.Literal = decoded, true
 	}
 	return attr
 }
@@ -260,6 +351,25 @@ func bareExpression(raw string) string {
 		return strings.TrimSpace(inner)
 	}
 	return raw
+}
+
+// forward records what a local or a module input stands for. The attributes of a
+// written-out object are recorded one by one as well as together.
+func (b *builder) forward(key, scope string, attr source.Attribute) {
+	b.inputs[key] = scopedRefs(scope, attr.References)
+	if attr.Expr == nil {
+		return
+	}
+	pairs, diags := hcl.ExprMap(attr.Expr)
+	if diags.HasErrors() {
+		return
+	}
+	for _, pair := range pairs {
+		name, diags := pair.Key.Value(nil)
+		if !diags.HasErrors() && name.Type() == cty.String && name.IsKnown() && !name.IsNull() {
+			b.inputs[key+"."+name.AsString()] = scopedRefs(scope, source.References(pair.Value))
+		}
+	}
 }
 
 func (b *builder) add(n *Node) {
@@ -376,8 +486,9 @@ func (b *builder) resolve(ref string, seen map[string]bool) []string {
 	if ids, ok := b.expansions[ref]; ok {
 		return ids
 	}
-	for key, refs := range b.inputs {
-		if ref == key || strings.HasPrefix(ref, key+".") {
+	// The longest match wins, so one attribute of an object does not stand for all of it.
+	for key := ref; key != ""; key = key[:max(0, strings.LastIndex(key, "."))] {
+		if refs, ok := b.inputs[key]; ok {
 			return b.resolveAll(refs, seen)
 		}
 	}
@@ -434,7 +545,11 @@ func (b *builder) references(n *Node, keys ...string) []string {
 		}
 		if match {
 			for _, ref := range attr.References {
-				refs = append(refs, b.resolve(n.Scope+ref, map[string]bool{})...)
+				for _, target := range b.resolve(n.Scope+ref, map[string]bool{}) {
+					if node := b.graph.Nodes[target]; node == nil || !node.Disabled || n.Disabled || b.options.KeepDisabled {
+						refs = append(refs, target)
+					}
+				}
 			}
 		}
 	}
@@ -474,30 +589,65 @@ func overrideFile(name string) bool {
 	return base == "override.tf" || strings.HasSuffix(base, "_override.tf")
 }
 
-// warnMultiplicity records count or for_each expressions shown as ×? because
-// they are not evaluated.
-func (b *builder) warnMultiplicity(id string, attrs map[string]source.Attribute) {
-	for _, badge := range multiplicity(attrs) {
-		if badge != "×?" {
-			continue
-		}
-		key := "for_each"
-		if _, ok := attrs["count"]; ok {
-			key = "count"
-		}
-		b.graph.Warnings = append(b.graph.Warnings, id+": "+key+" is not evaluated; shown as ×?")
-	}
+// fanOut is what count or for_each says about the number of instances.
+type fanOut struct {
+	badge []string
+	none  bool
+	// unsettled names the argument the files do not settle, if any.
+	unsettled string
 }
 
-func multiplicity(attrs map[string]source.Attribute) []string {
-	if count, ok := attrs["count"]; ok {
-		if v, ok := count.Value.(float64); ok && count.Literal {
-			return []string{fmt.Sprintf("×%.0f", v)}
+func instances(module *eval.Module, attrs map[string]source.Attribute) fanOut {
+	key, attr, count := "count", attrs["count"], 0
+	known := false
+	if attr.Expr != nil {
+		count, known = eval.Count(module.Value(attr.Expr))
+	} else if attr = attrs["for_each"]; attr.Expr != nil {
+		key = "for_each"
+		count, known = eval.ForEach(module.Value(attr.Expr))
+	} else {
+		return fanOut{}
+	}
+	switch {
+	case known && count == 0:
+		return fanOut{none: true}
+	case known && count == 1:
+		return fanOut{}
+	case known:
+		return fanOut{badge: []string{fmt.Sprintf("×%d", count)}}
+	case key == "count" && onOff(attr.Expr):
+		return fanOut{badge: []string{"optional"}, unsettled: key}
+	}
+	return fanOut{badge: []string{"×?"}, unsettled: key}
+}
+
+// onOff recognises the "condition ? 1 : 0" idiom, in either order.
+func onOff(expr hcl.Expression) bool {
+	for {
+		parens, ok := expr.(*hclsyntax.ParenthesesExpr)
+		if !ok {
+			break
 		}
-		return []string{"×?"}
+		expr = parens.Expression
 	}
-	if _, ok := attrs["for_each"]; ok {
-		return []string{"×?"}
+	condition, ok := expr.(*hclsyntax.ConditionalExpr)
+	if !ok {
+		return false
 	}
-	return nil
+	number := func(e hcl.Expression) int {
+		value, diags := e.Value(nil)
+		if n, known := eval.Count(value); known && !diags.HasErrors() {
+			return n
+		}
+		return -1
+	}
+	a, b := number(condition.TrueResult), number(condition.FalseResult)
+	return a == 1 && b == 0 || a == 0 && b == 1
+}
+
+// warnMultiplicity records count or for_each arguments the files do not settle.
+func (b *builder) warnMultiplicity(id string, fan fanOut) {
+	if fan.unsettled != "" {
+		b.graph.Warnings = append(b.graph.Warnings, fmt.Sprintf("%s: %s cannot be worked out from the files; shown as %s", id, fan.unsettled, fan.badge[0]))
+	}
 }

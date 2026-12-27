@@ -129,6 +129,7 @@ func Apply(g *graph.Graph, changes []Change) (map[string]string, error) {
 		if len(g.Nodes) > 10000 {
 			return nil, fmt.Errorf("plan exceeds 10000 graph nodes")
 		}
+		g.Nodes[target].Disabled = false // the plan knows better than the files
 		c := grouped[target]
 		if c == nil {
 			c = &counts{}

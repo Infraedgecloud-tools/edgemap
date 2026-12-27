@@ -718,9 +718,9 @@ module "none" {
 	})
 	want := []string{
 		"aws_instance.web: declared more than once; using a.tf",
-		"aws_instance.web: for_each is not evaluated; shown as ×?",
-		"module.copies: count is not evaluated; shown as ×?",
-		"module.none: for_each is not evaluated; shown as ×?",
+		"aws_instance.web: for_each cannot be worked out from the files; shown as ×?",
+		"module.copies: count cannot be worked out from the files; shown as ×?",
+		"module.none: for_each cannot be worked out from the files; shown as ×?",
 	}
 	if !slices.Equal(g.Warnings, want) {
 		t.Errorf("warnings = %q, want %q", g.Warnings, want)
