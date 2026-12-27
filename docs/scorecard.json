@@ -8,8 +8,8 @@
     "height": 1773,
     "text_px": 9,
     "ambiguous": 0,
-    "unknown": 1,
-    "score": 93.9
+    "unknown": 0,
+    "score": 95
   },
   {
     "name": "ecs-fargate",
@@ -120,6 +120,30 @@
     "score": 97.5
   },
   {
+    "name": "secure-baseline",
+    "declared": 495,
+    "boxes": 29,
+    "arrows": 31,
+    "width": 3060,
+    "height": 2714,
+    "text_px": 5.9,
+    "ambiguous": 0,
+    "unknown": 2,
+    "score": 78.1
+  },
+  {
+    "name": "eks-sso",
+    "declared": 17,
+    "boxes": 8,
+    "arrows": 5,
+    "width": 1212,
+    "height": 950,
+    "text_px": 16,
+    "ambiguous": 0,
+    "unknown": 0,
+    "score": 100
+  },
+  {
     "name": "eks-node-group",
     "holdout": true,
     "declared": 3,
@@ -131,19 +155,6 @@
     "ambiguous": 0,
     "unknown": 0,
     "score": 100
-  },
-  {
-    "name": "secure-baseline",
-    "holdout": true,
-    "declared": 495,
-    "boxes": 215,
-    "arrows": 396,
-    "width": 17046,
-    "height": 21482,
-    "text_px": 0.7,
-    "ambiguous": 0,
-    "unknown": 124,
-    "score": 42
   },
   {
     "name": "lambda-api",
@@ -162,14 +173,14 @@
     "name": "ecs-queue",
     "holdout": true,
     "declared": 34,
-    "boxes": 23,
+    "boxes": 20,
     "arrows": 21,
-    "width": 3111,
-    "height": 1748,
-    "text_px": 8.2,
+    "width": 2311,
+    "height": 1696,
+    "text_px": 9.4,
     "ambiguous": 0,
-    "unknown": 1,
-    "score": 90.1
+    "unknown": 0,
+    "score": 97
   },
   {
     "name": "atlantis",
@@ -185,16 +196,29 @@
     "score": 98
   },
   {
-    "name": "eks-sso",
+    "name": "tutorial-196",
     "holdout": true,
-    "declared": 17,
-    "boxes": 12,
-    "arrows": 9,
-    "width": 1422,
-    "height": 1085,
-    "text_px": 14.7,
+    "declared": 66,
+    "boxes": 20,
+    "arrows": 26,
+    "width": 4049,
+    "height": 939,
+    "text_px": 6.3,
     "ambiguous": 0,
-    "unknown": 10,
-    "score": 83.3
+    "unknown": 0,
+    "score": 81.5
+  },
+  {
+    "name": "tutorial-118",
+    "holdout": true,
+    "declared": 55,
+    "boxes": 26,
+    "arrows": 27,
+    "width": 2199,
+    "height": 2677,
+    "text_px": 6,
+    "ambiguous": 0,
+    "unknown": 2,
+    "score": 78.5
   }
 ]

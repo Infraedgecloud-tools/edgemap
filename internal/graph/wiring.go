@@ -2,6 +2,7 @@ package graph
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 )
@@ -32,6 +33,15 @@ func (b *builder) wiring() {
 				if catalog.OwnedBy(n.Type, b.graph.Nodes[target].Type) {
 					owners = append(owners, target)
 				}
+			}
+			if len(owners) == 0 && catalog.Joins(n.Type) {
+				for _, target := range outgoing[id] {
+					// Sharing the service name is the least that says they belong together.
+					if b.kinship(n, target) > strings.Index(n.Type[len("aws_"):]+"_", "_")+len("aws_") {
+						owners = append(owners, target)
+					}
+				}
+				slices.SortStableFunc(owners, func(x, y string) int { return b.kinship(n, y) - b.kinship(n, x) })
 			}
 		}
 		if wiring.Consumer {
