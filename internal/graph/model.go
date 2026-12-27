@@ -3,7 +3,9 @@ package graph
 
 import (
 	"sort"
+	"strings"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/source"
 )
 
@@ -20,6 +22,15 @@ type Node struct {
 	Badge      []string
 	Attributes map[string]source.Attribute
 	Scope      string
+	// Owners lists what this resource could fold into, best first. Empty for
+	// anything drawn in its own right.
+	Owners []string
+	// Silent wiring does not pass its references on to its owner.
+	Silent bool
+	// Change is the planned action that dominates this node, if any.
+	Change string
+	// Folded lists the wiring drawn as part of this node.
+	Folded []string
 }
 
 type Edge struct {
@@ -68,4 +79,38 @@ func Synthetic(groupType string) bool {
 		return true
 	}
 	return false
+}
+
+// generic lists resource names that only repeat the type. Terraform style guides
+// recommend them inside modules, where the module call carries the meaning.
+var generic = map[string]bool{"this": true, "main": true, "default": true, "self": true}
+
+// Name returns the shortest useful name of a resource: its own, or that of its
+// module when its own says nothing.
+func (g *Graph) Name(id string) string {
+	path := g.path(id)
+	return path[len(path)-1]
+}
+
+// Qualified returns the module path and name, separated by slashes.
+func (g *Graph) Qualified(id string) string { return strings.Join(g.path(id), "/") }
+
+func (g *Graph) path(id string) []string {
+	n := g.Nodes[id]
+	var path []string
+	parts := strings.Split(strings.TrimSuffix(n.Scope, "."), ".")
+	for i := 1; i < len(parts); i += 2 {
+		path = append(path, parts[i])
+	}
+	switch {
+	case !generic[n.Label]:
+		path = append(path, n.Label)
+	case len(path) == 0:
+		// "this" in the root module is best named after what it is.
+		if resource, _ := catalog.Lookup(n.Type); resource.Service != "" && resource.Service != n.Type {
+			return []string{resource.Service}
+		}
+		return []string{n.Label}
+	}
+	return path
 }

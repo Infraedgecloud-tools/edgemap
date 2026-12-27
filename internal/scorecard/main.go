@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/filter"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 	"github.com/Infraedgecloud-tools/edgemap/internal/parse"
@@ -48,9 +49,9 @@ type Row struct {
 	TextPx float64 `json:"text_px"`
 	// Ambiguous counts boxes whose whole label is shared with another box.
 	Ambiguous int `json:"ambiguous"`
-	// Other counts boxes in the catch-all group for unrecognised AWS types.
-	Other int     `json:"other"`
-	Score float64 `json:"score"`
+	// Unknown counts boxes of AWS types that the catalog does not describe.
+	Unknown int     `json:"unknown"`
+	Score   float64 `json:"score"`
 }
 
 func main() {
@@ -129,7 +130,7 @@ func run(cache, out, baseline string, write, icons bool) error {
 func report(rows []Row, previous map[string]Row) []string {
 	var regressed []string
 	sums := map[bool][3]float64{}
-	fmt.Println("| Project | Declared | Boxes | Arrows | Canvas | Text px | Ambiguous | Other | Score | Was |")
+	fmt.Println("| Project | Declared | Boxes | Arrows | Canvas | Text px | Ambiguous | Unknown | Score | Was |")
 	fmt.Println("| --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |")
 	for _, row := range rows {
 		was := "new"
@@ -145,7 +146,7 @@ func report(rows []Row, previous map[string]Row) []string {
 		if row.Holdout {
 			name += " (held out)"
 		}
-		fmt.Printf("| %s | %d | %d | %d | %d×%d | %.1f | %d | %d | %.0f | %s |\n", name, row.Declared, row.Boxes, row.Arrows, row.Width, row.Height, row.TextPx, row.Ambiguous, row.Other, row.Score, was)
+		fmt.Printf("| %s | %d | %d | %d | %d×%d | %.1f | %d | %d | %.0f | %s |\n", name, row.Declared, row.Boxes, row.Arrows, row.Width, row.Height, row.TextPx, row.Ambiguous, row.Unknown, row.Score, was)
 		sum := sums[row.Holdout]
 		sum[0] += row.Score
 		sum[1] += old.Score
@@ -208,24 +209,29 @@ func measure(dir string, icons bool) (Row, []byte, error) {
 		}
 	}
 	drawn := filter.Apply(g, filter.Options{})
-	options := render.Options{Title: "Terraform architecture"}
+	// The score must never improve because something quietly vanished.
+	if lost := filter.Lost(g, drawn); len(lost) > 0 {
+		return Row{}, nil, fmt.Errorf("the diagram loses %s", strings.Join(lost, ", "))
+	}
+	options := render.Options{Title: "Terraform architecture", Direction: "auto"}
 	iconDir := ""
 	if icons {
 		set, _ := render.Icons(ctx, drawn)
 		options.Icons, iconDir = set.Files, set.Dir
 	}
-	source, err := render.Emit(drawn, options)
+	svg, direction, err := render.Best(ctx, drawn, options, "elk", iconDir)
 	if err != nil {
 		return Row{}, nil, err
 	}
-	svg, err := render.SVG(ctx, source, "elk", iconDir)
+	options.Direction = direction
+	source, err := render.Emit(drawn, options)
 	if err != nil {
 		return Row{}, nil, err
 	}
 	row.Arrows = len(drawn.Edges)
 	for _, n := range drawn.Nodes {
-		if parent := drawn.Nodes[n.Container]; parent != nil && parent.Type == "other" && !n.Group {
-			row.Other++
+		if _, known := catalog.Lookup(n.Type); !known && strings.HasPrefix(n.Type, "aws_") && !n.Group {
+			row.Unknown++
 		}
 	}
 	size := viewBox.FindSubmatch(svg)
@@ -270,7 +276,7 @@ func labels(source string) (boxes, ambiguous int) {
 // 20 for knowing what each resource is.
 func score(r Row) float64 {
 	share := func(n int) float64 { return 1 - float64(n)/math.Max(1, float64(r.Boxes)) }
-	return 50*math.Min(1, r.TextPx/10) + 30*share(r.Ambiguous) + 20*share(r.Other)
+	return 50*math.Min(1, r.TextPx/10) + 30*share(r.Ambiguous) + 20*share(r.Unknown)
 }
 
 func round(v float64) float64 { return math.Round(v*10) / 10 }

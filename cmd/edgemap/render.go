@@ -19,7 +19,7 @@ import (
 )
 
 func renderCommand() *cobra.Command {
-	var out, format, layout, title, planPath string
+	var out, format, layout, direction, title, planPath string
 	var noIcons bool
 	var varFiles []string
 	var filters filter.Options
@@ -29,6 +29,9 @@ func renderCommand() *cobra.Command {
 		}
 		if layout != "elk" && layout != "dagre" {
 			return fmt.Errorf("layout must be elk or dagre")
+		}
+		if direction != "auto" && direction != "down" && direction != "right" {
+			return fmt.Errorf("direction must be auto, down or right")
 		}
 		if out == "" {
 			out = "diagram." + format
@@ -44,7 +47,7 @@ func renderCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		options := render.Options{Title: title}
+		options := render.Options{Title: title, Direction: direction}
 		if planPath != "" {
 			data, err := source.ReadRegularFile(planPath)
 			if err != nil {
@@ -57,13 +60,13 @@ func renderCommand() *cobra.Command {
 			if len(changes) == 0 {
 				cmd.PrintErrln("warning: plan lists no resource changes; is this terraform show -json output of a plan, not of state?")
 			}
-			options.Colors, err = plan.Apply(g, changes)
-			if err != nil {
+			if _, err = plan.Apply(g, changes); err != nil {
 				return err
 			}
 			options.Legend = plan.Legend
 		}
 		g = filter.Apply(g, filters)
+		options.Colors = plan.Colors(g)
 		var warnings []string
 		// The SVG compile reads cached local files; the .d2 file people keep or share
 		// refers to the public icon URLs instead, so it holds no machine paths.
@@ -72,6 +75,9 @@ func renderCommand() *cobra.Command {
 			portable.Icons = render.IconURLs(g)
 		}
 		if format == "d2" {
+			if direction == "auto" {
+				portable.Direction = "down" // nothing is laid out, so there is nothing to compare
+			}
 			d2, err := render.Emit(g, portable)
 			if err != nil {
 				return err
@@ -83,18 +89,11 @@ func renderCommand() *cobra.Command {
 			icons, warnings = render.Icons(cmd.Context(), g)
 			options.Icons = icons.Files
 		}
-		d2, err := render.Emit(g, options)
-		if err != nil {
-			return err
-		}
-		svg, err := render.SVG(cmd.Context(), d2, layout, icons.Dir)
+		svg, chosen, err := render.Best(cmd.Context(), g, options, layout, icons.Dir)
 		if err != nil && len(options.Icons) > 0 {
 			options.Icons = nil
 			warnings = append(warnings, "icon render failed; using plain shapes")
-			if d2, err = render.Emit(g, options); err != nil {
-				return err
-			}
-			svg, err = render.SVG(cmd.Context(), d2, layout, "")
+			svg, chosen, err = render.Best(cmd.Context(), g, options, layout, "")
 		}
 		if err != nil {
 			return err
@@ -105,6 +104,7 @@ func renderCommand() *cobra.Command {
 				delete(portable.Icons, kind)
 			}
 		}
+		portable.Direction = chosen
 		sidecar, err := render.Emit(g, portable)
 		if err != nil {
 			return err
@@ -116,11 +116,13 @@ func renderCommand() *cobra.Command {
 	flags.StringVar(&out, "out", "", "Output path (default diagram.svg or diagram.d2)")
 	flags.StringVar(&format, "format", "svg", "Output format: svg or d2")
 	flags.StringVar(&layout, "layout", "elk", "Layout engine: elk or dagre")
+	flags.StringVar(&direction, "direction", "auto", "Flow of dependencies: down, right, or auto for whichever is easier to read")
 	flags.StringVar(&title, "title", "Terraform architecture", "Diagram title")
 	flags.BoolVar(&noIcons, "no-icons", false, "Disable all icon network access")
 	flags.BoolVar(&filters.ShowIAM, "show-iam", false, "Draw IAM resources")
 	flags.BoolVar(&filters.ShowData, "show-data", false, "Draw data sources")
 	flags.BoolVar(&filters.ShowSG, "show-sg", false, "Draw security groups and rules")
+	flags.BoolVar(&filters.ShowWiring, "show-wiring", false, "Draw attachments, rules and settings instead of folding them into their owner")
 	flags.BoolVar(&filters.ShowDisabled, "show-disabled", false, "Draw resources whose count or for_each makes none")
 	flags.StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
 	return cmd

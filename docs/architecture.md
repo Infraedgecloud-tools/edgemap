@@ -10,6 +10,8 @@ Edgemap describes declared infrastructure from local files. It does not run Terr
 | `internal/parse` | Terraform HCL/JSON declarations, literal values, expression references and diagnostics |
 | `internal/graph` | Scoped addresses, module inputs/outputs, provider regions, containment and reference edges |
 | `internal/catalog` | AWS service metadata and attributes that establish containment |
+| `internal/eval` | Static evaluation of variables, locals and pure functions |
+| `internal/scorecard` | Development tool that scores diagrams of pinned public projects |
 | `internal/plan` | Metadata-only plan decoding, instance counts and action annotations |
 | `internal/filter` | Display-only IAM/data/security-group filtering and badges |
 | `internal/render` | Deterministic D2 emission, layouts, SVG and icon handling |
@@ -20,7 +22,9 @@ The pipeline builds the full graph, applies optional plan metadata, filters disp
 
 `Source.Load(ctx, dir)` reads one directory. The Terraform adapter accepts `.tf` and `.tf.json`; the graph builder decides when to load child module directories. HCL nested and dynamic blocks retain their attributes with nested paths. Dynamic blocks are inspected, not expanded.
 
-Attributes keep raw expressions, traversals and, when available, literal values. There is no Terraform expression evaluator: functions, conditions, variable values, tfvars and workspace state do not decide the architecture. Only direct references to literal locals are substituted. A literal `count` produces a count badge; unresolved counts and `for_each` remain a single node with an unknown-multiplicity badge. Index keys are omitted from reference addresses because instances are collapsed.
+Attributes keep raw expressions, traversals, the parsed expression and, when available, literal values. `internal/eval` works out expressions as far as the files allow. Its inputs are variable defaults, the variable files Terraform loads itself, `--var-file`, locals and module inputs. Resource attributes, data sources, module outputs, `each`, `count`, `path` and `terraform` are unknown, and unknowns propagate. Functions that read files, the clock or randomness exist but always return unknown; nothing in the package performs I/O except reading variable files. Values are bounded (64 KiB, 1,024 elements, two nested loops) and anything larger becomes unknown.
+
+Only `count`, `for_each`, regions, CIDR blocks, `map_public_ip_on_launch` and the `Name` tag are worked out. Variable values may be secret, so no other value is kept in the graph, and errors name a variable file without its content. A `count` or `for_each` of zero marks the node `Disabled`. An unsettled on/off condition gets an `optional` badge; any other unsettled number gets `×?`. References are followed through locals and module inputs; for a written-out object, one attribute does not stand for the whole. Index keys are omitted from reference addresses because instances are collapsed.
 
 Local modules expand recursively. Resource addresses include their module scope. Inputs forward resource references into child variables; declared outputs forward references back to callers, including nested modules. Explicit `providers` mappings select the child provider region. Module `depends_on` applies to expanded child resources; a dependency on an expanded module resolves to its resource nodes. Module multiplicity is retained in child badges rather than instantiated.
 
@@ -31,9 +35,9 @@ Registry/git modules expand only when an existing `.terraform/modules/modules.js
 Containment uses AWS attribute semantics, not arbitrary dependency edges:
 
 - Provider region → VPC → public/private/unknown subnet tier → resource.
-- Public tiers use public-IP auto-assignment, an explicit default route to an internet gateway, or a `Name` tag; private tags identify private tiers. Missing evidence becomes `subnets`.
+- Public tiers use public-IP auto-assignment, an explicit default route to an internet gateway, a `Name` tag, or the resource name; private names identify private tiers. A tag that says anything wins over the resource name. Missing evidence becomes `subnets`.
 - Resources spanning subnets in one tier sit in that tier. Resources spanning public and private tiers sit in their common VPC.
-- IAM, Route53, CloudFront and S3 use `Global`, as a display convention. Other unknown AWS types use their region's `Other` group. Non-AWS resources remain ungrouped plain nodes, without inferred AWS placement. A collapsed module is placed in an AWS region only when its source is evidently AWS: a registry address whose provider segment is `aws` (`namespace/name/aws`, optionally behind a registry hostname), or a repository named `terraform-aws-*`.
+- IAM, Route53, CloudFront and S3 use `Global`, as a display convention. AWS types the catalog does not know sit in their region, or in a VPC when a subnet, VPC or security group attribute leads to one. The same attributes place collapsed modules. Non-AWS resources remain ungrouped plain nodes, without inferred AWS placement. A collapsed module is placed in an AWS region only when its source is evidently AWS: a registry address whose provider segment is `aws` (`namespace/name/aws`, optionally behind a registry hostname), or a repository named `terraform-aws-*`.
 - Non-literal regions retain their expression label. Accounts are never inferred.
 
 Edges point from a referencing resource to the resource it references. Multiple references share one edge with a count. Edges to a containing ancestor are omitted because nesting already expresses that relationship. Referenced containers survive pruning even when they have no contained resources.
@@ -44,7 +48,11 @@ Edges point from a referencing resource to the resource it references. Multiple 
 
 Instance keys collapse onto their resource address. Badges count records and actions from the supplied plan: pure deletes or `forget` entries are absent from the after-plan count, while replacements count in both create and destroy. Mixed instances use destroy-red over change-amber over create-green. `forget` is grey and explicitly means leaving infrastructure in place, not destroying it. Collapsed modules show aggregate plan-resource counts. Resources absent from configuration appear in a `Plan-only · placement unknown` container; values are not inspected to invent placement. A partial plan only supplies counts for the records it contains.
 
-By default, IAM, data sources, security groups and security-group rules are hidden. `--show-iam`, `--show-data` and `--show-sg` restore their nodes and reference edges. References through hidden IAM/SG nodes become deduplicated badges on visible consumers. A data-source VPC (`data "aws_vpc"`) stays drawn as a container, labelled as a data source, while it holds visible nodes, and is pruned when empty. Edges with hidden endpoints are removed; arbitrary new dependency edges are not invented. Empty synthetic containers are pruned, while visible real VPCs remain.
+By default, IAM, data sources, security groups and security-group rules are hidden. `--show-iam`, `--show-data` and `--show-sg` restore their nodes and reference edges. References through hidden IAM/SG nodes become deduplicated badges on visible consumers. A data-source VPC (`data "aws_vpc"`) stays drawn as a container, labelled as a data source, while it holds visible nodes, and is pruned when empty. Edges with hidden endpoints are removed; arbitrary new dependency edges are not invented.
+
+Wiring (`internal/catalog/wiring.go`) folds into its owner: the resource an attribute names, the resource whose type it extends, or its only consumer. The edges of folded wiring move to the owner, except for permissions and policies. Shared wiring, wiring without a visible owner and planned removals stay drawn. When folded wiring has a planned change, its owner says so. `filter.Lost` checks that every declared resource is drawn, folded, switched off, or one of the hidden kinds above.
+
+Switched-off nodes are removed unless `--show-disabled` is set. With `--plan`, the plan decides: any resource it mentions is drawn. Empty synthetic containers are pruned, while visible real VPCs remain.
 
 ## Rendering and I/O
 

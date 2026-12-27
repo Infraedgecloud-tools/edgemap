@@ -1,29 +1,44 @@
 direction: down
-title: "Terraform architecture" { shape: text; near: top-center }
+title: "Terraform architecture" { shape: text; near: top-center; style.font-size: 24; style.bold: true }
 n6554922d53280bca.n5d4832be4af00e1e.n8c676146b2fc8c92.n34a62f9385c1344b: "web\naws_instance" {
   style.border-radius: 8
   style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
   style.font-size: 16
 }
 n6554922d53280bca.n5d4832be4af00e1e.n8c676146b2fc8c92.n249a68e698fc3240: "public\naws_subnet" {
   style.border-radius: 8
   style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
   style.font-size: 16
 }
-n6554922d53280bca.n5d4832be4af00e1e: "VPC · main" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+n6554922d53280bca.n5d4832be4af00e1e: "VPC · network" {
+  label.near: top-left
+  style.fill: "#FCFAFF"
+  style.stroke: "#8C4FFF"
+  style.font-color: "#5B21B6"
+  style.font-size: 18
+  style.border-radius: 6
 }
-n6554922d53280bca.n5d4832be4af00e1e.n8c676146b2fc8c92: "public" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+n6554922d53280bca.n5d4832be4af00e1e.n8c676146b2fc8c92: "public subnets" {
+  label.near: top-left
+  style.fill: "#F2F8E9"
+  style.stroke: "#7AA116"
+  style.font-color: "#3F6212"
+  style.font-size: 18
+  style.border-radius: 6
 }
 n6554922d53280bca: "eu-west-2" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+  label.near: top-left
+  style.fill: "#FFFFFF"
+  style.stroke: "#00A4A6"
+  style.font-color: "#0B6E70"
+  style.font-size: 18
+  style.border-radius: 6
+  style.stroke-dash: 4
 }
-n6554922d53280bca.n5d4832be4af00e1e.n8c676146b2fc8c92.n34a62f9385c1344b -> n6554922d53280bca.n5d4832be4af00e1e.n8c676146b2fc8c92.n249a68e698fc3240: "2 refs"
 legend: "Arrows: consumer → dependency; nesting\nreplaces child → parent edges." { shape: text; near: bottom-center }

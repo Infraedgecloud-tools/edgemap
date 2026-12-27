@@ -41,6 +41,10 @@ edgemap version
 | `--show-iam` | false | Draw IAM resources instead of badges |
 | `--show-data` | false | Draw data sources |
 | `--show-sg` | false | Draw security groups and rules instead of badges |
+| `--direction` | `auto` | `down`, `right`, or whichever of the two is easier to read |
+| `--show-wiring` | false | Draw attachments, rules and settings instead of folding them into their owner |
+| `--show-disabled` | false | Draw resources whose `count` or `for_each` makes none |
+| `--var-file` | unset | Variable file to apply, as `terraform plan -var-file` (repeatable; also on `inspect`) |
 | `--title` | Terraform architecture | Diagram heading |
 
 ## How it decides what to draw
@@ -48,15 +52,29 @@ edgemap version
 AWS containment uses resource attributes: region → VPC → public/private/unknown
 subnet tier. Provider aliases supply regions. Nonliteral regions remain labelled
 as expressions; accounts are never inferred. A default route to an internet
-gateway, public-IP assignment, or a Name tag can identify a public subnet.
-Name tags identify private subnets; no evidence means `subnets`.
+gateway, public-IP assignment, a Name tag or the resource name can identify a
+public subnet. Names identify private subnets; no evidence means `subnets`.
+
+Edgemap works out `count`, `for_each`, regions and names from variable defaults,
+`terraform.tfvars`, `*.auto.tfvars`, `--var-file`, locals and module inputs.
+Resources that this switches off are left out, and the command says how many.
+Anything that depends on a resource, a data source or a variable with no value
+stays unknown: `optional` for an on/off condition, `×?` for a number.
 
 ALBs, RDS, ASGs and Lambda functions referring to several subnets sit at their
-shared tier, or their VPC when tiers differ. Unknown AWS types go in `Other`;
-IAM, S3, Route53 and CloudFront go in `Global`.
+shared tier, or their VPC when tiers differ. So do modules that are given
+subnets. IAM, S3, Route53 and CloudFront go in `Global`.
+
+Wiring is folded into what it belongs to, and its arrows move with it: a load
+balancer points at the target group its listener forwards to. The box says
+`+n wiring`. Wiring that several resources share, that has no visible owner, or
+that a plan is about to destroy is always drawn.
+
+A resource called `this` or `main` is labelled with the name of its module.
 
 Arrows point **from the consumer to its dependency**. Repeated references are
-bundled and counted. Nesting replaces child-to-parent edges. Provider blocks,
+bundled, and two resources that refer to each other share a double-headed
+arrow. An arrow to a subnet is dropped when placement already says it. Nesting replaces child-to-parent edges. Provider blocks,
 variables, locals, outputs and Terraform backend configuration are never drawn.
 IAM and security groups are hidden by default and summarized as badges on their
 consumers. Data sources are hidden, except that a `data "aws_vpc"` still draws
@@ -83,8 +101,10 @@ use grey and explicitly say that infrastructure remains.
 ## Limits and network behaviour
 
 - Static approximation, not a Terraform evaluator or a deployed-resource inventory.
-- Conditions, variables, functions and `for_each` are not evaluated. Literal
-  locals can be resolved; unresolved multiplicity is `×?`.
+- Variables come from the files only. `TF_VAR_` environment variables, `-var`
+  arguments and HCP Terraform workspace variables are not read, so a value set
+  there can switch on something the diagram leaves out. Use `--var-file`.
+- Functions that read files, the clock or randomness are never run.
 - Resource literals such as a hard-coded subnet ID cannot establish references.
 - Provider-specific semantic grouping is AWS only; the catalog is deliberately small.
 - Broken files produce warnings and partial results. `inspect` lists the warnings.
@@ -114,6 +134,12 @@ Never commit Terraform plans, state, credentials or customer configuration.
 Apache-2.0. Dependencies retain their own licences; third-party notices accompany
 release archives. AWS icons are fetched separately and are not vendored here.
 
+
+## Improving the diagrams
+
+`go run ./internal/scorecard` renders 16 pinned public projects and scores how
+readable each diagram is. CI fails if a score drops. See
+[the quality loop](docs/quality-loop.md).
 
 ## Release and Action setup
 

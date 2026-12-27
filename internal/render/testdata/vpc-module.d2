@@ -1,39 +1,52 @@
 direction: down
-title: "Terraform architecture" { shape: text; near: top-center }
-n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0.n48b35033c5b98969: "data\naws_db_instance" {
+title: "Terraform architecture" { shape: text; near: top-center; style.font-size: 24; style.bold: true }
+n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0.n48b35033c5b98969: "data\naws_db_instance\n+1 wiring" {
   style.border-radius: 8
   style.fill: "#FFFFFF"
-  style.font-size: 16
-}
-n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0.n18b4d97ecdb36798: "data\naws_db_subnet_group" {
-  style.border-radius: 8
-  style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
   style.font-size: 16
 }
 n6554922d53280bca.ncc0ab768b6128ce2.n83ec470095b4aeab.n5fb9f9030d2f9766: "web\naws_lb" {
   style.border-radius: 8
   style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
   style.font-size: 16
 }
-n6554922d53280bca.ncc0ab768b6128ce2: "VPC · vpc\nterraform-aws-modules/vpc/aws @ 5.21.0" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+n6554922d53280bca.ncc0ab768b6128ce2: "VPC · vpc" {
+  label.near: top-left
+  style.fill: "#FCFAFF"
+  style.stroke: "#8C4FFF"
+  style.font-color: "#5B21B6"
+  style.font-size: 18
+  style.border-radius: 6
 }
-n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0: "private" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0: "private subnets" {
+  label.near: top-left
+  style.fill: "#EAF6FB"
+  style.stroke: "#147EBA"
+  style.font-color: "#075985"
+  style.font-size: 18
+  style.border-radius: 6
 }
-n6554922d53280bca.ncc0ab768b6128ce2.n83ec470095b4aeab: "public" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+n6554922d53280bca.ncc0ab768b6128ce2.n83ec470095b4aeab: "public subnets" {
+  label.near: top-left
+  style.fill: "#F2F8E9"
+  style.stroke: "#7AA116"
+  style.font-color: "#3F6212"
+  style.font-size: 18
+  style.border-radius: 6
 }
 n6554922d53280bca: "eu-west-2" {
-  style.fill: "#F3F6FA"
-  style.stroke: "#8B9BB1"
-  style.font-size: 20
+  label.near: top-left
+  style.fill: "#FFFFFF"
+  style.stroke: "#00A4A6"
+  style.font-color: "#0B6E70"
+  style.font-size: 18
+  style.border-radius: 6
+  style.stroke-dash: 4
 }
-n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0.n48b35033c5b98969 -> n6554922d53280bca.ncc0ab768b6128ce2.n921993c0e82bb0b0.n18b4d97ecdb36798
-legend: "Arrows: consumer → dependency; nesting\nreplaces child → parent edges." { shape: text; near: bottom-center }
+legend: "Arrows: consumer → dependency; nesting\nreplaces child → parent edges. +n wiring:\nattachments, rules and settings drawn as\npart of their owner." { shape: text; near: bottom-center }

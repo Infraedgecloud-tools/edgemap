@@ -112,6 +112,7 @@ func BuildWith(ctx context.Context, input source.Source, dir string, options Opt
 	}
 	b.containment()
 	b.edges()
+	b.wiring()
 	b.prune()
 	sort.Strings(b.graph.Warnings)
 	b.graph.Warnings = slices.Compact(b.graph.Warnings)
@@ -509,7 +510,7 @@ func (b *builder) resolve(ref string, seen map[string]bool) []string {
 				// and similar outputs are ordinary references to the module.
 				output, _, _ := strings.Cut(strings.TrimPrefix(ref, candidate+"."), ".")
 				switch output {
-				case "private_subnets":
+				case "private_subnets", "intra_subnets":
 					return []string{candidate + ".tier.private"}
 				case "public_subnets":
 					return []string{candidate + ".tier.public"}

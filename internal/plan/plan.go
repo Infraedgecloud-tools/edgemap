@@ -155,7 +155,6 @@ func Apply(g *graph.Graph, changes []Change) (map[string]string, error) {
 			}
 		}
 	}
-	colors := map[string]string{}
 	ids := make([]string, 0, len(grouped))
 	for id := range grouped {
 		ids = append(ids, id)
@@ -181,16 +180,29 @@ func Apply(g *graph.Graph, changes []Change) (map[string]string, error) {
 		}
 		switch {
 		case c.delete > 0:
-			colors[id] = "#C0392B"
+			n.Change = "destroy"
 		case c.update > 0:
-			colors[id] = "#B76E00"
+			n.Change = "update"
 		case c.create > 0:
-			colors[id] = "#16803C"
+			n.Change = "create"
 		case c.forget > 0:
-			colors[id] = "#64748B"
+			n.Change = "forget"
 		}
 	}
-	return colors, nil
+	return Colors(g), nil
+}
+
+var palette = map[string]string{"destroy": "#C0392B", "update": "#B76E00", "create": "#16803C", "forget": "#64748B"}
+
+// Colors returns the outline colour of each node with a planned change.
+func Colors(g *graph.Graph) map[string]string {
+	colors := map[string]string{}
+	for id, n := range g.Nodes {
+		if color := palette[n.Change]; color != "" {
+			colors[id] = color
+		}
+	}
+	return colors
 }
 
 // summary lists only the actions that occur. An all-unchanged resource shows
