@@ -114,6 +114,12 @@ func run(cache, out, baseline string, write, icons bool) error {
 		}
 	}
 	regressed := report(rows, previous)
+	if icons {
+		if write {
+			return fmt.Errorf("the committed results are measured without -icons")
+		}
+		return nil // icons take space, so these scores do not compare
+	}
 	if write {
 		data, err := json.MarshalIndent(rows, "", "  ")
 		if err != nil {
