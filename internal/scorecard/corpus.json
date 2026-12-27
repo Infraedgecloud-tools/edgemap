@@ -1,0 +1,18 @@
+[
+  {"name": "vpc-complete", "repo": "terraform-aws-modules/terraform-aws-vpc", "commit": "de96717ffa9ef9315ea14687055c0d53f85db5c6", "dir": "examples/complete"},
+  {"name": "ecs-fargate", "repo": "terraform-aws-modules/terraform-aws-ecs", "commit": "19e7a5dec5a2f5d052c7896654c9fd512e4ea0c8", "dir": "examples/fargate"},
+  {"name": "ecs-complete", "repo": "terraform-aws-modules/terraform-aws-ecs", "commit": "19e7a5dec5a2f5d052c7896654c9fd512e4ea0c8", "dir": "examples/complete"},
+  {"name": "rds-postgres", "repo": "terraform-aws-modules/terraform-aws-rds", "commit": "175da043429cbbe41c512f976105719f6d0e538c", "dir": "examples/complete-postgres"},
+  {"name": "alb-complete", "repo": "terraform-aws-modules/terraform-aws-alb", "commit": "6c6e48c10d450d01cf6715346e926df0b858efc2", "dir": "examples/complete-alb"},
+  {"name": "lambda-vpc", "repo": "terraform-aws-modules/terraform-aws-lambda", "commit": "a3aef1392880f02f6b52bbd553c4d12f565541db", "dir": "examples/with-vpc"},
+  {"name": "eks-privatelink", "repo": "aws-ia/terraform-aws-eks-blueprints", "commit": "fc40e64615785b3dc4db88e57c45a6687ca026b5", "dir": "patterns/privatelink-access"},
+  {"name": "eks-karpenter", "repo": "aws-ia/terraform-aws-eks-blueprints", "commit": "fc40e64615785b3dc4db88e57c45a6687ca026b5", "dir": "patterns/karpenter"},
+  {"name": "msk-vpc", "repo": "futurice/terraform-examples", "commit": "c191f7bcb0fa786b68c7b3904b6f3bbb90881fc6", "dir": "aws/aws_vpc_msk"},
+  {"name": "wordpress-fargate", "repo": "futurice/terraform-examples", "commit": "c191f7bcb0fa786b68c7b3904b6f3bbb90881fc6", "dir": "aws/wordpress_fargate"},
+  {"name": "eks-node-group", "holdout": true, "repo": "terraform-aws-modules/terraform-aws-eks", "commit": "f057d60777dce405957db9afe9a22cac1783a365", "dir": "examples/eks-managed-node-group"},
+  {"name": "secure-baseline", "holdout": true, "repo": "nozaq/terraform-aws-secure-baseline", "commit": "8e41fb01fd50bdb041f61c438223cde0f1453e54", "dir": "examples/simple"},
+  {"name": "lambda-api", "holdout": true, "repo": "futurice/terraform-examples", "commit": "c191f7bcb0fa786b68c7b3904b6f3bbb90881fc6", "dir": "aws/aws_lambda_api"},
+  {"name": "ecs-queue", "holdout": true, "repo": "aws-ia/ecs-blueprints", "commit": "ee02ffc075c0c2aacad604bc72e8685579ac14a5", "dir": "terraform/patterns/queue-processing"},
+  {"name": "atlantis", "holdout": true, "repo": "terraform-aws-modules/terraform-aws-atlantis", "commit": "7b7073e574bdd1a8f07a501f91c3a408c042cfb1", "dir": "examples/github-complete"},
+  {"name": "eks-sso", "holdout": true, "repo": "aws-ia/terraform-aws-eks-blueprints", "commit": "fc40e64615785b3dc4db88e57c45a6687ca026b5", "dir": "patterns/sso-iam-identity-center"}
+]

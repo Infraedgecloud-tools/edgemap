@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"strconv"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 	"github.com/d2lang/d2/d2graph"
 	"github.com/d2lang/d2/d2layouts/d2dagrelayout"
 	"github.com/d2lang/d2/d2layouts/d2elklayout"
@@ -52,4 +55,45 @@ func SVG(ctx context.Context, input, layout, iconDir string) ([]byte, error) {
 		return nil, fmt.Errorf("bundle local icons: %w", err)
 	}
 	return bundled, nil
+}
+
+var viewBox = regexp.MustCompile(`viewBox="0 0 (\d+) (\d+)"`)
+
+// Fit returns how far a diagram must shrink to be read whole on a 16:10 screen:
+// 1 needs no shrinking, and smaller is worse.
+func Fit(svg []byte) float64 {
+	size := viewBox.FindSubmatch(svg)
+	if size == nil {
+		return 0
+	}
+	width, _ := strconv.ParseFloat(string(size[1]), 64)
+	height, _ := strconv.ParseFloat(string(size[2]), 64)
+	return min(1, 1600/max(width, 1), 1000/max(height, 1))
+}
+
+// Best lays the graph out in the requested direction, or for "auto" in whichever
+// of the two is easier to read. It returns the SVG and the direction used.
+func Best(ctx context.Context, g *graph.Graph, options Options, layout, iconDir string) ([]byte, string, error) {
+	directions := []string{options.Direction}
+	if options.Direction == "auto" {
+		directions = []string{"down", "right"}
+	}
+	var best []byte
+	chosen := ""
+	for _, direction := range directions {
+		options.Direction = direction
+		source, err := Emit(g, options)
+		if err != nil {
+			return nil, "", err
+		}
+		svg, err := SVG(ctx, source, layout, iconDir)
+		if err != nil {
+			return nil, "", err
+		}
+		// Down is the familiar shape, so right has to be clearly better.
+		if best == nil || Fit(svg) > 1.1*Fit(best) {
+			best, chosen = svg, direction
+		}
+	}
+	return best, chosen, nil
 }

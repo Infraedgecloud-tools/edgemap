@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 
@@ -23,13 +24,9 @@ func (b *builder) containment() {
 		region := "region:" + n.Region
 		b.group(region, n.Region, "region", "")
 		n.Container = region
-		metadata, known := catalog.Lookup(n.Type)
-		if metadata.Global {
+		if metadata, _ := catalog.Lookup(n.Type); metadata.Global {
 			b.group("global", "Global", "global", "")
 			n.Container = "global"
-		} else if !known && strings.HasPrefix(n.Type, "aws_") && n.Type != "aws_vpc_module" {
-			b.group(region+".other", "Other", "other", region)
-			n.Container = region + ".other"
 		}
 		if n.Type == "aws_vpc" || n.Type == "aws_vpc_module" {
 			n.Group = true
@@ -46,6 +43,15 @@ func (b *builder) containment() {
 			continue
 		}
 		parents := b.references(n, "vpc_id")
+		slices.Sort(parents)
+		parents = slices.Compact(parents)
+		if n.Disabled {
+			continue
+		}
+		if len(parents) != 1 {
+			// "try(association.vpc_id, vpc.id)" names helpers beside the VPC itself.
+			parents = slices.DeleteFunc(parents, func(p string) bool { return b.graph.Nodes[p] == nil || !b.graph.Nodes[p].Group })
+		}
 		if len(parents) != 1 {
 			b.graph.Warnings = append(b.graph.Warnings, id+": unresolved VPC")
 			continue
@@ -65,25 +71,17 @@ func (b *builder) containment() {
 			if n.Type == "aws_subnet" || n.Group {
 				continue
 			}
-			metadata, known := catalog.Lookup(n.Type)
-			if !known || len(metadata.ParentAttributes) == 0 {
+			metadata, _ := catalog.Lookup(n.Type)
+			if metadata.Global || n.Region == "" {
 				continue
 			}
-			parents := b.references(n, metadata.ParentAttributes...)
 			var containers []string
-			for _, parent := range parents {
-				target := b.graph.Nodes[parent]
-				if target == nil {
-					continue
-				}
-				candidate := target.Container
-				if target.Type == "aws_vpc" || target.Type == "aws_vpc_module" || target.Type == "tier" {
-					candidate = target.ID
-				}
-				// Only resolved network placement is useful evidence.
-				c := b.graph.Nodes[candidate]
-				if c != nil && (c.Type == "tier" || c.Type == "aws_vpc" || c.Type == "aws_vpc_module") {
-					containers = append(containers, candidate)
+			if len(metadata.ParentAttributes) > 0 {
+				containers = b.networks(n, metadata.ParentAttributes)
+			}
+			for _, attributes := range catalog.Networks {
+				if len(containers) == 0 {
+					containers = b.networks(n, attributes)
 				}
 			}
 			if len(containers) == 0 {
@@ -101,6 +99,27 @@ func (b *builder) containment() {
 	}
 }
 
+// networks returns the tiers and VPCs that the named attributes lead to.
+func (b *builder) networks(n *Node, attributes []string) []string {
+	var containers []string
+	for _, parent := range b.references(n, attributes...) {
+		target := b.graph.Nodes[parent]
+		if target == nil {
+			continue
+		}
+		candidate := target.Container
+		if target.Type == "aws_vpc" || target.Type == "aws_vpc_module" || target.Type == "tier" {
+			candidate = target.ID
+		}
+		// Only resolved network placement is useful evidence.
+		c := b.graph.Nodes[candidate]
+		if c != nil && (c.Type == "tier" || c.Type == "aws_vpc" || c.Type == "aws_vpc_module") {
+			containers = append(containers, candidate)
+		}
+	}
+	return containers
+}
+
 func (b *builder) prune() {
 	// Empty tiers/regions add noise and would suggest nonexistent infrastructure.
 	for pass := 0; pass < 3; pass++ {
@@ -113,7 +132,7 @@ func (b *builder) prune() {
 			used[n.Container] = true
 		}
 		for id, n := range b.graph.Nodes {
-			if n.Group && !used[id] && (n.Type == "tier" || n.Type == "region" || n.Type == "other") {
+			if n.Group && !used[id] && Synthetic(n.Type) {
 				delete(b.graph.Nodes, id)
 			}
 		}
@@ -149,6 +168,7 @@ func (b *builder) internetSubnets() map[string]bool {
 	for _, id := range b.graph.IDs() {
 		n := b.graph.Nodes[id]
 		switch {
+		case n.Disabled:
 		case n.Type == "aws_route_table" && b.internetRoute(n):
 			internetTables[id] = true
 		case n.Type == "aws_route" && b.internetRoute(n):
@@ -160,7 +180,7 @@ func (b *builder) internetSubnets() map[string]bool {
 	subnets := map[string]bool{}
 	for _, id := range b.graph.IDs() {
 		n := b.graph.Nodes[id]
-		if n.Type != "aws_route_table_association" {
+		if n.Type != "aws_route_table_association" || n.Disabled {
 			continue
 		}
 		for _, table := range b.references(n, "route_table_id") {
@@ -182,8 +202,11 @@ func (b *builder) tier(n *Node, internetSubnets map[string]bool) string {
 	if internetSubnets[n.ID] {
 		return "public"
 	}
-	if tags, ok := n.Attributes["tags"].Value.(map[string]any); ok {
-		name, _ := tags["Name"].(string)
+	// A Name tag is what the author called the subnet in AWS, the resource name
+	// what they called it in the files. The tag wins when it says anything.
+	tags, _ := n.Attributes["tags"].Value.(map[string]any)
+	name, _ := tags["Name"].(string)
+	for _, name := range []string{name, n.Label} {
 		words := map[string]bool{}
 		for _, word := range strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
 			return !unicode.IsLetter(r) && !unicode.IsDigit(r)

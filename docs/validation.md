@@ -45,4 +45,4 @@ Independent reviewers covered three areas before the fixes: parser and graph, re
 - Windows runtime outside the Action smoke test; arm64 Windows and Intel macOS binaries are built but not run.
 - Homebrew installation from the public tap, until `v0.1.0` publishes a cask.
 - `d2` CLI rendering of the written `.d2` files with remote icon URLs.
-- Rendering quality on large real-world configurations; the fixtures are small and synthetic.
+- Rendering quality on large real-world configurations; the fixtures are small and synthetic. Since then, [the quality loop](quality-loop.md) measures this on pinned public projects.
