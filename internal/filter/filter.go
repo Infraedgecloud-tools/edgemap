@@ -9,7 +9,7 @@ import (
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 )
 
-type Options struct{ ShowIAM, ShowData, ShowSG, ShowDisabled, ShowWiring bool }
+type Options struct{ ShowIAM, ShowData, ShowSG, ShowDisabled, ShowWiring, ShowRepeats bool }
 
 func Apply(input *graph.Graph, options Options) *graph.Graph {
 	result := &graph.Graph{Nodes: map[string]*graph.Node{}, Warnings: append([]string(nil), input.Warnings...)}
@@ -82,6 +82,9 @@ func Apply(input *graph.Graph, options Options) *graph.Graph {
 	}
 	result.Edges = kept
 	name(result)
+	if !options.ShowRepeats {
+		repeats(result)
+	}
 	return result
 }
 
@@ -157,13 +160,25 @@ func edges(input, result *graph.Graph, hidden map[string]bool, folded map[string
 			kept = append(kept, graph.Edge{From: key[0], To: key[1], Count: count})
 		}
 	}
-	sort.Slice(kept, func(i, j int) bool {
-		if kept[i].From != kept[j].From {
-			return kept[i].From < kept[j].From
+	return order(kept)
+}
+
+func sorted(counts map[[2]string]int) []graph.Edge {
+	edges := make([]graph.Edge, 0, len(counts))
+	for key, count := range counts {
+		edges = append(edges, graph.Edge{From: key[0], To: key[1], Count: count})
+	}
+	return order(edges)
+}
+
+func order(edges []graph.Edge) []graph.Edge {
+	sort.Slice(edges, func(i, j int) bool {
+		if edges[i].From != edges[j].From {
+			return edges[i].From < edges[j].From
 		}
-		return kept[i].To < kept[j].To
+		return edges[i].To < edges[j].To
 	})
-	return kept
+	return edges
 }
 
 // placed reports whether an arrow to a subnet repeats what placement says: the
@@ -299,6 +314,9 @@ func Lost(input, result *graph.Graph) []string {
 		accounted[id] = true
 		for _, part := range n.Folded {
 			accounted[part] = true
+		}
+		for _, repeat := range n.Repeats {
+			accounted[repeat] = true
 		}
 	}
 	var lost []string

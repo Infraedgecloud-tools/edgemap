@@ -39,7 +39,7 @@ Hiding things raises the text size, so the scorecard fails outright if a declare
 resource is neither drawn, folded into a drawn owner, switched off, nor one of the
 documented hidden kinds.
 
-Six of the 16 projects are held out. Do not tune against them: they show whether
+Six of the 18 projects are held out. Do not tune against them: they show whether
 an improvement carries over to code nobody looked at. If you do study one,
 swap it for a fresh project.
 
@@ -54,9 +54,12 @@ diagram is pleasant, which is why steps 2 and 4 are done by eye.
 | 1 | Work out counts and regions; follow references through locals | 75.9 | not recorded |
 | 2 and 3 | Fold wiring, name `this` after its module, place modules, wider catalog | 94.8 | 84.4 |
 | 4 | Colours, icons beside text, automatic direction | 97.0 | 85.6 |
+| 5, before | `secure-baseline` and `eks-sso` move to the tuned set; two unseen projects replace them | 91.3 | 91.4 |
+| 5 | Draw identical regions and interchangeable siblings once; fold unlisted attachments | 95.8 | 92.5 |
 
 ## Next
 
-- **Very large stacks.** `secure-baseline` (495 resources in 17 regions) still
-  scores 42. Identical modules repeated per region need to be drawn once.
-- **Catalog.** Identity Center, Config and Security Hub types are not described.
+- **Dense stacks.** `secure-baseline` now scores 78 and the two newest held-out
+  projects about 80, all on text size. Long arrows between regions and `Global`
+  take the most room.
+- **Default VPCs.** `aws_default_vpc` is drawn as a box, not as a container.

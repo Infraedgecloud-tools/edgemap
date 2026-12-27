@@ -43,6 +43,7 @@ edgemap version
 | `--show-sg` | false | Draw security groups and rules instead of badges |
 | `--direction` | `auto` | `down`, `right`, or whichever of the two is easier to read |
 | `--show-wiring` | false | Draw attachments, rules and settings instead of folding them into their owner |
+| `--show-repeats` | false | Draw identical regions and interchangeable siblings one by one |
 | `--show-disabled` | false | Draw resources whose `count` or `for_each` makes none |
 | `--var-file` | unset | Variable file to apply, as `terraform plan -var-file` (repeatable; also on `inspect`) |
 | `--title` | Terraform architecture | Diagram heading |
@@ -69,6 +70,11 @@ Wiring is folded into what it belongs to, and its arrows move with it: a load
 balancer points at the target group its listener forwards to. The box says
 `+n wiring`. Wiring that several resources share, that has no visible owner, or
 that a plan is about to destroy is always drawn.
+
+Regions that hold the same things are drawn once, labelled with how many there
+are and with `*` in place of the region in names. Four or more resources that
+differ only in name share a box that says how many are alike. A different
+setting that shows, arrow or planned change keeps them apart.
 
 A resource called `this` or `main` is labelled with the name of its module.
 
@@ -137,7 +143,7 @@ release archives. AWS icons are fetched separately and are not vendored here.
 
 ## Improving the diagrams
 
-`go run ./internal/scorecard` renders 16 pinned public projects and scores how
+`go run ./internal/scorecard` renders 18 pinned public projects and scores how
 readable each diagram is. CI fails if a score drops. See
 [the quality loop](docs/quality-loop.md).
 

@@ -31,6 +31,8 @@ type Node struct {
 	Change string
 	// Folded lists the wiring drawn as part of this node.
 	Folded []string
+	// Repeats lists the other resources that this box also stands for.
+	Repeats []string
 }
 
 type Edge struct {

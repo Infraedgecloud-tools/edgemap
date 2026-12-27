@@ -169,6 +169,20 @@ func Utility(kind string) bool {
 	return false
 }
 
+// Joins reports whether an uncatalogued AWS type exists to connect others, going
+// by its name. Such a type folds into the thing it is most closely named after.
+func Joins(kind string) bool {
+	if _, known := AWS[kind]; known || !strings.HasPrefix(kind, "aws_") {
+		return false
+	}
+	for _, suffix := range []string{"_attachment", "_association", "_assignment", "_membership", "_subscription", "_status"} {
+		if strings.HasSuffix(kind, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 // OwnedBy reports whether an uncatalogued type extends another by name, as
 // aws_s3_bucket_versioning extends aws_s3_bucket.
 func OwnedBy(kind, parent string) bool {

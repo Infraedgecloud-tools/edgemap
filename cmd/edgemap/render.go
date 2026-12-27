@@ -123,6 +123,7 @@ func renderCommand() *cobra.Command {
 	flags.BoolVar(&filters.ShowData, "show-data", false, "Draw data sources")
 	flags.BoolVar(&filters.ShowSG, "show-sg", false, "Draw security groups and rules")
 	flags.BoolVar(&filters.ShowWiring, "show-wiring", false, "Draw attachments, rules and settings instead of folding them into their owner")
+	flags.BoolVar(&filters.ShowRepeats, "show-repeats", false, "Draw identical regions and interchangeable siblings one by one")
 	flags.BoolVar(&filters.ShowDisabled, "show-disabled", false, "Draw resources whose count or for_each makes none")
 	flags.StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
 	return cmd

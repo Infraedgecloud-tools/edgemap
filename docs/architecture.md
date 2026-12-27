@@ -52,6 +52,10 @@ By default, IAM, data sources, security groups and security-group rules are hidd
 
 Wiring (`internal/catalog/wiring.go`) folds into its owner: the resource an attribute names, the resource whose type it extends, or its only consumer. The edges of folded wiring move to the owner, except for permissions and policies. Shared wiring, wiring without a visible owner and planned removals stay drawn. When folded wiring has a planned change, its owner says so. `filter.Lost` checks that every declared resource is drawn, folded, switched off, or one of the hidden kinds above.
 
+Types the catalog does not list still fold when their name ends in a joining word such as `_attachment` and they refer to something of the same service.
+
+After naming, `internal/filter/repeats.go` merges repeats. Two regions merge when their nodes, badges, planned changes and arrows match once the region name is taken out of module names. Four or more leaf resources merge when their type, container, badges, planned change and arrows match. The surviving node lists what it stands for in `Repeats`. Attributes are not compared, so merged resources can differ in settings the diagram does not show.
+
 Switched-off nodes are removed unless `--show-disabled` is set. With `--plan`, the plan decides: any resource it mentions is drawn. Empty synthetic containers are pruned, while visible real VPCs remain.
 
 ## Rendering and I/O
