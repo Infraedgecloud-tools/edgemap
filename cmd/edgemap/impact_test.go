@@ -2,9 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Infraedgecloud-tools/edgemap/internal/impact"
@@ -72,7 +76,7 @@ func TestImpactTextSaysWhatItCannotTell(t *testing.T) {
 
 func TestImpactDrawsOnlyTheReach(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "impact.svg")
-	if _, stderr, err := executeRender("impact", impactAfter, "--change", "aws_vpc_security_group_ingress_rule.database", "--svg", output); err != nil {
+	if _, stderr, err := executeRender("impact", impactAfter, "--change", "aws_vpc_security_group_ingress_rule.database", "--no-icons", "--svg", output); err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
 	assertSVGFile(t, output)
@@ -99,5 +103,46 @@ func TestImpactArguments(t *testing.T) {
 		if _, _, err := executeRender(args...); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestImpactDrawsIconsUnlessToldNotTo(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("isolated XDG icon cache test requires Linux")
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	var calls atomic.Int64
+	replaceTransport(t, func(req *http.Request) (*http.Response, error) {
+		calls.Add(1)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z"/></svg>`)),
+			Request:    req,
+		}, nil
+	})
+	output := filepath.Join(t.TempDir(), "impact.svg")
+	run := func(want bool, args ...string) {
+		t.Helper()
+		calls.Store(0)
+		args = append([]string{"impact", impactAfter, "--change", "aws_iam_policy.read"}, args...)
+		if _, stderr, err := executeRender(args...); err != nil {
+			t.Fatalf("%v\n%s", err, stderr)
+		}
+		if got := calls.Load() > 0; got != want {
+			t.Errorf("%v: icon requests %v, want %v", args, got, want)
+		}
+	}
+	run(false)
+	run(false, "--svg", output, "--no-icons")
+	run(true, "--svg", output)
+	data, err := os.ReadFile(output) // #nosec G304 -- test output path.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "data:image/svg+xml;base64,") {
+		t.Error("no icon in the drawing")
+	}
+	if !strings.Contains(string(data), "affected") || strings.Contains(string(data), "destroy or replace") {
+		t.Error("the key must list the colours used and no others")
 	}
 }

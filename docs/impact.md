@@ -10,7 +10,7 @@ edgemap impact path/to/root --change aws_iam_policy.read
 
 ![Change impact example](examples/impact.svg)
 
-Give it a plan, or name resources with `--change` to ask before there is one. It reads local files only and makes no network requests, not even for icons. Text goes to standard output; `--format json` gives the report below.
+Give it a plan, or name resources with `--change` to ask before there is one. It reads local files only, and a report makes no network requests. `--svg` fetches AWS icons once, as `render` does; `--no-icons` turns that off. Text goes to standard output; `--format json` gives the report below.
 
 | Flag | Purpose |
 | --- | --- |
@@ -18,6 +18,7 @@ Give it a plan, or name resources with `--change` to ask before there is one. It
 | `--change` | Resource address to suppose changed (repeatable, instead of `--plan`) |
 | `--base` | The same root before the change. Needed to trace a removed resource, because the new files no longer mention it |
 | `--svg` | Also draw the change and what it reaches |
+| `--no-icons` | Draw plain boxes and make no network requests |
 | `--format` | `text` or `json` |
 | `--var-file` | As for `render` |
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
+	"github.com/Infraedgecloud-tools/edgemap/internal/render"
 )
 
 type Change struct {
@@ -231,8 +232,21 @@ func Colors(g *graph.Graph) map[string]string {
 }
 
 // summary lists only the actions that occur. An all-unchanged resource shows
-// just its count, so the changes stand out.
+// just its count, so the changes stand out. A resource with one instance needs
+// no counting.
 func summary(countLabel string, c *counts) string {
+	if c.total == 1 {
+		switch {
+		case c.create > 0 && c.delete > 0:
+			return "will be replaced"
+		case c.delete > 0:
+			return "will be destroyed"
+		case c.create > 0 && c.forget == 0:
+			return "will be created"
+		case c.update > 0:
+			return "will change"
+		}
+	}
 	parts := []string{countLabel}
 	for _, action := range []struct {
 		name  string
@@ -248,4 +262,14 @@ func summary(countLabel string, c *counts) string {
 	return strings.Join(parts, " · ")
 }
 
-const Legend = "Green: create · amber: change · red: destroy (priority: destroy > change > create). Counts include replacements in both create and destroy. Grey: forget (leave infrastructure)."
+// Keys lists the outline colours and what they mean, by priority.
+func Keys() []render.Key {
+	return []render.Key{
+		{Color: palette["destroy"], Text: "destroy or replace"},
+		{Color: palette["update"], Text: "change"},
+		{Color: palette["create"], Text: "create"},
+		{Color: palette["forget"], Text: "forget (leave infrastructure)"},
+	}
+}
+
+const Legend = "A box takes the colour of its most serious action (priority: destroy > change > create). Counts include replacements in both create and destroy."

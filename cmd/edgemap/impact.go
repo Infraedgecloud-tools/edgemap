@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime/debug"
-	"strings"
 
 	"github.com/Infraedgecloud-tools/edgemap/internal/filter"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
@@ -21,6 +20,7 @@ import (
 func impactCommand() *cobra.Command {
 	var planPath, base, format, out, title string
 	var changes, varFiles []string
+	var noIcons bool
 	cmd := &cobra.Command{Use: "impact [dir]", Short: "Show what depends on a change", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if format != "text" && format != "json" {
 			return fmt.Errorf("format must be text or json")
@@ -71,7 +71,7 @@ func impactCommand() *cobra.Command {
 		info, ok := debug.ReadBuildInfo()
 		report.SchemaVersion, report.Tool, report.ToolVersion = impact.SchemaVersion, "edgemap", buildVersion(version, info, ok)
 		if out != "" {
-			if err := drawImpact(cmd, g, report, planned, title, out); err != nil {
+			if err := drawImpact(cmd, g, report, planned, title, out, noIcons); err != nil {
 				return err
 			}
 		}
@@ -90,18 +90,16 @@ func impactCommand() *cobra.Command {
 	flags.StringVar(&base, "base", "", "Directory with the configuration before the change, to trace what a removed resource was used by")
 	flags.StringVar(&format, "format", "text", "Output format: text or json")
 	flags.StringVar(&out, "svg", "", "Also draw the change and what it reaches to this file")
+	flags.BoolVar(&noIcons, "no-icons", false, "Disable all icon network access")
 	flags.StringVar(&title, "title", "Change impact", "Diagram title")
 	flags.StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
 	return cmd
 }
 
-const (
-	affectedColor = "#2563EB"
-	impactLegend  = "Red: destroy or replace · amber: change · green: create · blue: not changed, but depends on something that is. Resources outside the change's reach are left out."
-)
+const impactLegend = "Affected: not changed itself, but depends on something that is. Resources outside the change's reach are left out."
 
 // drawImpact draws the changed resources and what they reach, and nothing else.
-func drawImpact(cmd *cobra.Command, g *graph.Graph, report *impact.Report, planned []plan.Change, title, out string) error {
+func drawImpact(cmd *cobra.Command, g *graph.Graph, report *impact.Report, planned []plan.Change, title, out string, noIcons bool) error {
 	shown := report.Shown()
 	if len(shown) == 0 {
 		cmd.PrintErrln("nothing to draw: no change reaches anything in the configuration;", out, "was not written")
@@ -142,14 +140,18 @@ func drawImpact(cmd *cobra.Command, g *graph.Graph, report *impact.Report, plann
 			options.Colors[id] = affectedColor
 		}
 	}
-	svg, _, err := render.Best(cmd.Context(), drawn, options, "elk", "")
+	options.Keys = keys(options.Colors)
+	svg, _, warnings, err := drawSVG(cmd.Context(), drawn, &options, "elk", noIcons)
 	if err != nil {
 		return err
 	}
 	if err := writeOutput(out, svg); err != nil {
 		return fmt.Errorf("write %s: %w", out, err)
 	}
-	cmd.PrintErrln(strings.Join([]string{"wrote", out}, " "))
+	cmd.PrintErrln("wrote", out)
+	for _, warning := range warnings {
+		cmd.PrintErrln("warning:", warning)
+	}
 	return nil
 }
 

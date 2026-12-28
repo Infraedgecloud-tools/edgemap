@@ -10,16 +10,28 @@ import (
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 	"github.com/d2lang/d2/d2ast"
 	"github.com/d2lang/d2/d2format"
+	"github.com/d2lang/d2/d2renderers/d2fonts"
+	"github.com/d2lang/d2/d2target"
+	d2label "github.com/d2lang/d2/lib/label"
+	"github.com/d2lang/d2/lib/textmeasure"
 )
 
 type Options struct {
-	Title  string
+	Title string
+	// Icons maps catalog icon paths to the references written for them.
 	Icons  map[string]string
 	Colors map[string]string
 	Legend string
+	// Keys explains the outline colours, in the order given.
+	Keys []Key
 	// Direction is the way dependencies flow: down (the default) or right.
 	Direction string
+	// layout is the engine about to run, when there is one.
+	layout string
 }
+
+// Key is one colour in the legend.
+type Key struct{ Color, Text string }
 
 func Emit(g *graph.Graph, options Options) (string, error) {
 	var out strings.Builder
@@ -62,6 +74,11 @@ func Emit(g *graph.Graph, options Options) (string, error) {
 			return "", err
 		}
 	}
+	var ruler *textmeasure.Ruler
+	filled := map[string]bool{}
+	for _, n := range g.Nodes {
+		filled[n.Container] = true
+	}
 	for _, id := range g.IDs() {
 		n := g.Nodes[id]
 		text := label(n)
@@ -77,16 +94,38 @@ func Emit(g *graph.Graph, options Options) (string, error) {
 		}
 		if color := options.Colors[id]; color != "" {
 			fmt.Fprintf(&out, "  style.stroke: %s\n  style.stroke-width: 3\n", quote(color))
+			if !n.Group {
+				fmt.Fprintf(&out, "  style.fill: %s\n", quote(tint(color)))
+			}
 		}
-		if icon := options.Icons[n.Type]; icon != "" && !n.Group {
+		icon := options.Icons[iconPath(n)]
+		switch {
+		case icon != "" && n.Group:
+			fmt.Fprintf(&out, "  icon: %s\n  icon.near: top-right\n", quote(icon))
+			if !filled[id] {
+				// Nothing inside holds an empty container open, so make room for both.
+				out.WriteString("  height: 100\n")
+				fmt.Fprintf(&out, "  width: %d\n", utf8.RuneCountInString(strings.Split(text, "\n")[0])*11+90)
+			}
+		case icon != "":
 			// The icon sits beside the text; the size is explicit because D2 would
 			// otherwise reserve a band above and below it.
-			lines := strings.Split(text, "\n")
-			widest := 0
-			for _, line := range lines {
-				widest = max(widest, utf8.RuneCountInString(line))
+			if ruler == nil {
+				var err error
+				if ruler, err = textmeasure.NewRuler(); err != nil {
+					return "", err
+				}
 			}
-			fmt.Fprintf(&out, "  icon: %s\n  icon.near: center-left\n  label.near: center-center\n  width: %d\n  height: %d\n", quote(icon), widest*9+140, max(72, len(lines)*18+30))
+			textWidth, textHeight := ruler.Measure(labelFont, text)
+			height := max(84, textHeight+24)
+			// D2 draws the icon at half the height of its box, up to a limit. The
+			// label is centred, so what the icon needs is left free on both sides.
+			iconSize := min(d2target.MAX_ICON_SIZE, height/2)
+			width := textWidth + 2*(iconSize+14)
+			if options.layout == "elk" {
+				height -= textHeight + d2label.PADDING // D2 adds this back before ELK runs
+			}
+			fmt.Fprintf(&out, "  icon: %s\n  icon.near: center-left\n  label.near: center-center\n  width: %d\n  height: %d\n", quote(icon), width, max(1, height))
 		}
 		out.WriteString("}\n")
 	}
@@ -117,8 +156,32 @@ func Emit(g *graph.Graph, options Options) (string, error) {
 	} else {
 		legend = wrap(legend, legendWidth)
 	}
-	fmt.Fprintf(&out, "legend: %s { shape: text; near: bottom-center }\n", quote(legend))
+	if len(options.Keys) == 0 {
+		fmt.Fprintf(&out, "legend: %s { shape: text; near: bottom-center }\n", quote(legend))
+		return out.String(), nil
+	}
+	// One column holds a row of colour chips above the text.
+	out.WriteString("legend: \"\" {\n  near: bottom-center\n  grid-columns: 1\n  grid-gap: 12\n  style.fill: transparent\n  style.stroke: transparent\n")
+	fmt.Fprintf(&out, "  keys: \"\" {\n    grid-rows: 1\n    grid-gap: 12\n    style.fill: transparent\n    style.stroke: transparent\n")
+	for i, key := range options.Keys {
+		fmt.Fprintf(&out, "    k%d: %s { style.fill: %s; style.stroke: %s; style.stroke-width: 2; style.border-radius: 6; style.font-size: 14; style.font-color: \"#0F172A\" }\n", i, quote(key.Text), quote(tint(key.Color)), quote(key.Color))
+	}
+	fmt.Fprintf(&out, "  }\n  text: %s { style.fill: transparent; style.stroke: transparent; style.bold: false; style.font-size: 16; style.font-color: \"#0F172A\" }\n}\n", quote(legend))
 	return out.String(), nil
+}
+
+// labelFont is the font of a resource label, as D2 draws it.
+var labelFont = d2fonts.SourceSansPro.Font(16, d2fonts.FONT_STYLE_BOLD)
+
+// tint is a pale version of a #RRGGBB colour, for a fill that dark text stays
+// readable on.
+func tint(color string) string {
+	var r, g, b int
+	if _, err := fmt.Sscanf(color, "#%02X%02X%02X", &r, &g, &b); err != nil {
+		return "#FFFFFF"
+	}
+	pale := func(c int) int { return 255 - (255-c)/10 }
+	return fmt.Sprintf("#%02X%02X%02X", pale(r), pale(g), pale(b))
 }
 
 func folds(g *graph.Graph) bool {

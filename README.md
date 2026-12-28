@@ -40,7 +40,7 @@ Flags of `render`:
 | `--out` | `diagram.svg` | Output path; extension must match format |
 | `--format` | `svg` | `svg` (plus D2 sidecar) or `d2` only |
 | `--layout` | `elk` | `elk` or `dagre` |
-| `--no-icons` | false | Completely disable icon fetching |
+| `--no-icons` | false | Completely disable icon fetching (also on `impact`) |
 | `--show-iam` | false | Draw IAM resources instead of badges |
 | `--show-data` | false | Draw data sources |
 | `--show-sg` | false | Draw security groups and rules instead of badges |
@@ -128,10 +128,11 @@ use grey and explicitly say that infrastructure remains.
 - Symlinked and special-file inputs are skipped. Individual input files are limited
   to 16 MiB, module nesting to 32 levels, expanded module calls to 10,000 and parsed
   nodes to 10,000; exceeding the load or node limit stops with an error.
-- Default SVG renders fetch a small fixed set of AWS icons from
+- SVG drawings, `impact --svg` included, fetch a fixed set of AWS icons from
   `https://icons.terrastruct.com` and cache them under the user cache directory.
   Fetch failures use plain shapes with a warning; after the first network failure
-  no further icons are requested. `--format d2` and `--no-icons` make no requests.
+  no further icons are requested. `--format d2`, `--no-icons` and `impact`
+  without `--svg` make no requests.
 - No telemetry, cloud API calls, module downloads, or Terraform subprocesses.
 
 ## Contributing

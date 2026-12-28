@@ -21,7 +21,7 @@ import (
 	"github.com/Infraedgecloud-tools/edgemap/internal/source"
 )
 
-// IconSet holds icon files by resource type, named relative to Dir. Relative
+// IconSet holds icon files by catalog path, named relative to Dir. Relative
 // names keep the D2 source, and so the SVG, independent of the cache location.
 type IconSet struct {
 	Dir   string
@@ -54,21 +54,21 @@ func iconSet(ctx context.Context, g *graph.Graph, cache string, client *http.Cli
 	offline := false
 	for _, id := range g.IDs() {
 		n := g.Nodes[id]
-		item, _ := catalog.Lookup(n.Type)
-		if item.Icon == "" || seen[n.Type] {
+		icon := iconPath(n)
+		if icon == "" || seen[icon] {
 			continue
 		}
-		seen[n.Type] = true
-		hash := sha256.Sum256([]byte(item.Icon))
+		seen[icon] = true
+		hash := sha256.Sum256([]byte(icon))
 		path := filepath.Join(cache, fmt.Sprintf("%x.svg", hash[:16]))
 		if data, err := source.ReadRegularFile(path); err == nil && validIcon(data) {
-			icons[n.Type] = filepath.Base(path)
+			icons[icon] = filepath.Base(path)
 			continue
 		}
 		if offline {
 			continue
 		}
-		if err := fetchIcon(ctx, client, IconURL(item.Icon), path); err != nil {
+		if err := fetchIcon(ctx, client, IconURL(icon), path); err != nil {
 			// A transport failure (offline, proxy, DNS) would repeat for every icon,
 			// each waiting for the client timeout. Stop fetching after the first one.
 			var transport *url.Error
@@ -80,21 +80,35 @@ func iconSet(ctx context.Context, g *graph.Graph, cache string, client *http.Cli
 			warnings = append(warnings, "icons: "+n.Type+" unavailable; using plain shape")
 			continue
 		}
-		icons[n.Type] = filepath.Base(path)
+		icons[icon] = filepath.Base(path)
 	}
 	return icons, warnings
 }
 
-// IconURLs maps each catalog icon type in the graph to its public URL. It makes
+// IconURLs maps each catalog icon used by the graph to its public URL. It makes
 // no requests; D2 output uses these portable references instead of cache paths.
 func IconURLs(g *graph.Graph) map[string]string {
 	urls := map[string]string{}
 	for _, n := range g.Nodes {
-		if item, _ := catalog.Lookup(n.Type); item.Icon != "" {
-			urls[n.Type] = IconURL(item.Icon)
+		if icon := iconPath(n); icon != "" {
+			urls[icon] = IconURL(icon)
 		}
 	}
 	return urls
+}
+
+// iconPath returns the catalog path of a node's icon, or "" when it has none.
+func iconPath(n *graph.Node) string {
+	switch {
+	case n.Group && n.Type == "tier":
+		return catalog.ContainerIcon(n.Label)
+	case n.Group:
+		return catalog.ContainerIcon(n.Type)
+	case n.Type == "module" || n.Type == "aws_vpc_module":
+		_, source, _ := strings.Cut(n.Label, "\n")
+		return catalog.ModuleIcon(source)
+	}
+	return catalog.Icon(n.Type)
 }
 
 // IconURL is the public location of a catalog icon.

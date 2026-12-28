@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/filter"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 	"github.com/Infraedgecloud-tools/edgemap/internal/parse"
@@ -113,8 +114,8 @@ func TestBundledIcon(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="red"/></svg>`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	g := &graph.Graph{Nodes: map[string]*graph.Node{"x": {ID: "x", Type: "test", Label: "test"}}}
-	source, err := Emit(g, Options{Icons: map[string]string{"test": "icon.svg"}})
+	g := &graph.Graph{Nodes: map[string]*graph.Node{"x": {ID: "x", Type: "aws_instance", Label: "test"}}}
+	source, err := Emit(g, Options{Icons: map[string]string{catalog.Icon("aws_instance"): "icon.svg"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,5 +137,43 @@ func TestBundledIcon(t *testing.T) {
 	}
 	if strings.Contains(string(svg), path) {
 		t.Fatal("local path escaped into SVG")
+	}
+}
+
+func TestColourKeyAndTint(t *testing.T) {
+	g := &graph.Graph{Nodes: map[string]*graph.Node{"x": {ID: "x", Type: "aws_instance", Label: "web"}}}
+	source, err := Emit(g, Options{Colors: map[string]string{"x": "#C0392B"}, Keys: []Key{{Color: "#C0392B", Text: "destroy or replace"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(source, `k0: "destroy or replace"`) || !strings.Contains(source, `style.fill: "#F9ECEA"`) {
+		t.Fatalf("no key or tinted box:\n%s", source)
+	}
+	for _, layout := range []string{"elk", "dagre"} {
+		if _, err := SVG(context.Background(), source, layout, ""); err != nil {
+			t.Fatalf("%s: %v", layout, err)
+		}
+	}
+	if got := tint("red"); got != "#FFFFFF" {
+		t.Errorf("tint of a colour name = %s", got)
+	}
+}
+
+func TestIconPathByKindOfNode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		node graph.Node
+		want string
+	}{
+		"resource":       {graph.Node{Type: "aws_sqs_queue"}, "SQS.svg"},
+		"module":         {graph.Node{Type: "module", Label: "app\nterraform-aws-modules/lambda/aws @ 7.0"}, "AWS-Lambda.svg"},
+		"local module":   {graph.Node{Type: "module", Label: "app\n./modules/lambda"}, ""},
+		"public subnets": {graph.Node{Type: "tier", Label: "public", Group: true}, "VPC-subnet-public_light-bg.svg"},
+		"other subnets":  {graph.Node{Type: "tier", Label: "subnets", Group: true}, ""},
+		"region":         {graph.Node{Type: "region", Label: "eu-west-2", Group: true}, "Region_light-bg.svg"},
+	} {
+		got := iconPath(&tc.node)
+		if !strings.HasSuffix(got, tc.want) || (tc.want == "") != (got == "") {
+			t.Errorf("%s: icon %q, want %q", name, got, tc.want)
+		}
 	}
 }
