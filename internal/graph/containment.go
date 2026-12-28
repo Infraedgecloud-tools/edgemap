@@ -28,7 +28,7 @@ func (b *builder) containment() {
 			b.group("global", "Global", "global", "")
 			n.Container = "global"
 		}
-		if n.Type == "aws_vpc" || n.Type == "aws_vpc_module" {
+		if holdsNetwork(n.Type) {
 			n.Group = true
 			for _, tier := range []string{"public", "private", "subnets"} {
 				b.group(id+".tier."+tier, tier, "tier", id)
@@ -39,6 +39,12 @@ func (b *builder) containment() {
 	public := b.internetSubnets()
 	for _, id := range original {
 		n := b.graph.Nodes[id]
+		if n.Type == "aws_default_subnet" {
+			if vpc := b.defaultVPC(n); vpc != "" && !n.Disabled {
+				n.Container = vpc + ".tier." + b.defaultTier(n, vpc, public)
+			}
+			continue
+		}
 		if n.Type != "aws_subnet" {
 			continue
 		}
@@ -68,7 +74,7 @@ func (b *builder) containment() {
 		changed := false
 		for _, id := range original {
 			n := b.graph.Nodes[id]
-			if n.Type == "aws_subnet" || n.Group {
+			if catalog.IsSubnet(n.Type) || n.Group {
 				continue
 			}
 			metadata, _ := catalog.Lookup(n.Type)
@@ -108,16 +114,60 @@ func (b *builder) networks(n *Node, attributes []string) []string {
 			continue
 		}
 		candidate := target.Container
-		if target.Type == "aws_vpc" || target.Type == "aws_vpc_module" || target.Type == "tier" {
+		if holdsNetwork(target.Type) || target.Type == "tier" {
 			candidate = target.ID
 		}
 		// Only resolved network placement is useful evidence.
 		c := b.graph.Nodes[candidate]
-		if c != nil && (c.Type == "tier" || c.Type == "aws_vpc" || c.Type == "aws_vpc_module") {
+		if c != nil && (c.Type == "tier" || holdsNetwork(c.Type)) {
 			containers = append(containers, candidate)
 		}
 	}
 	return containers
+}
+
+// holdsNetwork reports whether a node type is drawn as a network with tiers.
+func holdsNetwork(kind string) bool { return catalog.IsVPC(kind) || kind == "aws_vpc_module" }
+
+// defaultVPC finds the VPC of a default subnet. The subnet names only its
+// availability zone, but a region has one default VPC, so one that is declared
+// beside it for the same provider is its own.
+func (b *builder) defaultVPC(subnet *Node) string {
+	found := ""
+	for _, id := range b.graph.IDs() {
+		n := b.graph.Nodes[id]
+		isDefault := n.Type == "aws_default_vpc" || n.Type == "aws_vpc" && n.Data && n.Attributes["default"].Value == true
+		if !isDefault || n.Disabled || !beside(n, subnet) {
+			continue
+		}
+		if found != "" {
+			return ""
+		}
+		found = id
+	}
+	return found
+}
+
+func beside(a, b *Node) bool {
+	return a.Scope == b.Scope && a.Region == b.Region &&
+		slices.Equal(a.Attributes["provider"].References, b.Attributes["provider"].References)
+}
+
+// defaultTier is public unless the files say otherwise: AWS routes default
+// subnets to the internet, until something manages their route table.
+func (b *builder) defaultTier(subnet *Node, vpc string, public map[string]bool) string {
+	tier := b.tier(subnet, public)
+	if tier != "subnets" || subnet.Attributes["map_public_ip_on_launch"].Value == false {
+		return tier
+	}
+	for _, id := range b.graph.IDs() {
+		n := b.graph.Nodes[id]
+		if n.Type == "aws_default_route_table" && !n.Disabled && !b.internetRoute(n) &&
+			slices.Contains(b.references(n, "default_route_table_id"), vpc) {
+			return tier
+		}
+	}
+	return "public"
 }
 
 func (b *builder) prune() {

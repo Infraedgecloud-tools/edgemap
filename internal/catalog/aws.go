@@ -137,6 +137,12 @@ var Networks = [][]string{
 	{"security_group_ids", "security_groups", "vpc_security_group_ids"},
 }
 
+// IsVPC reports whether a resource type is a VPC, which holds other resources.
+func IsVPC(kind string) bool { return kind == "aws_vpc" || kind == "aws_default_vpc" }
+
+// IsSubnet reports whether a resource type is a subnet.
+func IsSubnet(kind string) bool { return kind == "aws_subnet" || kind == "aws_default_subnet" }
+
 func Lookup(kind string) (Resource, bool) {
 	if resource, ok := AWS[kind]; ok {
 		return resource, true

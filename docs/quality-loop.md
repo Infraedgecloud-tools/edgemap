@@ -57,14 +57,19 @@ diagram is pleasant, which is why steps 2 and 4 are done by eye.
 | 5, before | `secure-baseline` and `eks-sso` move to the tuned set; two unseen projects replace them | 91.3 | 91.4 |
 | 5 | Draw identical regions and interchangeable siblings once; fold unlisted attachments | 95.8 | 92.5 |
 | 6 | Icons for whole services, modules and containers; tinted boxes; boxes sized to their text | 95.8 | 92.5 |
+| 7 | Closer spacing; default VPCs as containers | 97.7 | 95.3 |
 
 Round 6 changes only what icons look like, so the standard run, which has none,
 does not move. With `-icons` it went from 94.0 to 94.8 on the tuned projects and
 from 90.4 to 91.0 on the held-out ones.
 
+Round 7 brings boxes and arrows closer together, so that the same diagram shows
+larger text, and draws default VPCs as containers with their subnets inside. It
+scores 97.7 on the tuned projects and 95.3 on the held-out ones, and no project
+lost points. With `-icons` it scores 96.7 and 94.2.
+
 ## Next
 
-- **Dense stacks.** `secure-baseline` now scores 78 and the two newest held-out
-  projects about 80, all on text size. Long arrows between regions and `Global`
+- **Dense stacks.** `secure-baseline` now scores 80 and the two newest held-out
+  projects 85 and 87, all on text size. Long arrows between regions and `Global`
   take the most room.
-- **Default VPCs.** `aws_default_vpc` is drawn as a box, not as a container.

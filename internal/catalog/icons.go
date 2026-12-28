@@ -206,12 +206,13 @@ var modules = map[string]string{
 
 // containers holds the icons of drawn containers, by node type or subnet tier.
 var containers = map[string]string{
-	"region":         groups + "Region_light-bg.svg",
-	"global":         groups + "AWS-Cloud_light-bg.svg",
-	"aws_vpc":        iconVPC,
-	"aws_vpc_module": iconVPC,
-	"public":         groups + "VPC-subnet-public_light-bg.svg",
-	"private":        groups + "VPC-subnet-private_light-bg.svg",
+	"region":          groups + "Region_light-bg.svg",
+	"global":          groups + "AWS-Cloud_light-bg.svg",
+	"aws_vpc":         iconVPC,
+	"aws_default_vpc": iconVPC,
+	"aws_vpc_module":  iconVPC,
+	"public":          groups + "VPC-subnet-public_light-bg.svg",
+	"private":         groups + "VPC-subnet-private_light-bg.svg",
 }
 
 // Icon returns the icon path of a resource type, or "" when none fits.

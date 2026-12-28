@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 )
 
@@ -189,11 +190,11 @@ func order(edges []graph.Edge) []graph.Edge {
 // resource sits in the subnet's tier and uses every subnet drawn there.
 func placed(g *graph.Graph, counts map[[2]string]int, from, to string) bool {
 	subnet := g.Nodes[to]
-	if subnet.Type != "aws_subnet" || g.Nodes[from].Container != subnet.Container {
+	if !catalog.IsSubnet(subnet.Type) || g.Nodes[from].Container != subnet.Container {
 		return false
 	}
 	for id, n := range g.Nodes {
-		if n.Type == "aws_subnet" && n.Container == subnet.Container && id != from && counts[[2]string{from, id}] == 0 {
+		if catalog.IsSubnet(n.Type) && n.Container == subnet.Container && id != from && counts[[2]string{from, id}] == 0 {
 			return false
 		}
 	}

@@ -299,45 +299,67 @@ func trace(g *graph.Graph, report *Report) {
 			passing[c.node] = !report.stays[c.node]
 		}
 	}
-	reached := map[string]*Affected{}
-	cache := map[string][]string{}
-	off := map[string]bool{}
+	reached := map[int]*Affected{}
+	// nearest is the change with the shortest way to each affected resource.
+	nearest := map[int]int{}
+	off := map[int]bool{}
+	// Changes to one collapsed module share a node, and need one walk.
+	changes := map[int][]*Changed{}
+	var starts []int
 	for i := range report.Changed {
 		c := &report.Changed[i]
 		if !c.Found || c.Effect != Behaviour {
 			continue
 		}
-		ids, known := cache[c.node]
-		if !known {
-			reach := walk(g, next, c.node)
-			for id := range reach.steps {
-				if n := g.Nodes[id]; id != c.node && !passing[id] && !n.Data && !graph.Synthetic(n.Type) {
-					ids = append(ids, id)
-				}
+		start := next.index[c.node]
+		if changes[start] == nil {
+			starts = append(starts, start)
+		}
+		changes[start] = append(changes[start], c)
+	}
+	w := newWalker(g, next)
+	for _, start := range starts {
+		w.walk(start)
+		count := 0
+		for _, node := range w.found {
+			id := next.ids[node]
+			if n := g.Nodes[id]; passing[id] || n.Data || graph.Synthetic(n.Type) {
+				continue
 			}
-			sort.Strings(ids)
-			cache[c.node] = ids
-			for _, id := range ids {
-				a := reached[id]
-				if a == nil {
-					a = &Affected{Address: id, Type: g.Nodes[id].Type, Changing: changing[id]}
-					reached[id] = a
-				}
-				if distance := reach.steps[id].distance; a.Path == nil || distance < a.Distance {
-					a.Path, a.Distance = reach.path(id), distance
-				}
+			count++
+			a, distance := reached[node], w.distance(node)
+			if a == nil {
+				a = &Affected{Address: id, Type: g.Nodes[id].Type, Changing: changing[id]}
+				reached[node] = a
 			}
-			for id := range reach.off {
-				off[id] = true
+			if _, known := nearest[node]; !known || distance < a.Distance {
+				a.Distance, nearest[node] = distance, start
+			}
+			for _, c := range changes[start] {
+				a.Causes++
+				if rank[c.Action] > rank[a.Worst] {
+					a.Worst = c.Action
+				}
 			}
 		}
+		for _, id := range w.off {
+			off[id] = true
+		}
+		for _, c := range changes[start] {
+			c.Reaches = count
+		}
+	}
+	// Writing out a chain is the dear part, so it waits until the nearest change
+	// is known.
+	winners := map[int][]int{}
+	for id, start := range nearest {
+		winners[start] = append(winners[start], id)
+	}
+	for start, ids := range winners {
+		w.walk(start)
 		for _, id := range ids {
-			reached[id].Causes++
-			if rank[c.Action] > rank[reached[id].Worst] {
-				reached[id].Worst = c.Action
-			}
+			reached[id].Path = w.path(id)
 		}
-		c.Reaches = len(ids)
 	}
 	for _, a := range reached {
 		report.Affected = append(report.Affected, *a)
@@ -352,7 +374,11 @@ func trace(g *graph.Graph, report *Report) {
 		}
 		return a.Address < b.Address
 	})
-	report.gaps(g, off)
+	switched := map[string]bool{}
+	for id := range off {
+		switched[next.ids[id]] = true
+	}
+	report.gaps(g, switched)
 	report.Complete = len(report.Gaps) == 0
 	report.Summary.Changed, report.Summary.Affected = len(report.Changed), len(report.Affected)
 	// Readers in other languages should never meet null where a list belongs.
@@ -361,22 +387,36 @@ func trace(g *graph.Graph, report *Report) {
 	report.Affected = append([]Affected{}, report.Affected...)
 }
 
-// links are the steps an effect can take from a resource.
+// links are the steps an effect can take from a resource. Resources are numbered
+// in address order.
 type links struct {
+	ids   []string
+	index map[string]int
 	// users refer to the resource.
-	users map[string][]string
+	users [][]int
 	// parts shape the resource: the rules of a security group. They are not
 	// affected by it, but whatever refers to them depends on both.
-	parts map[string][]string
+	parts [][]int
 	// relays are what the resource passes effects on to; shapes are what it
 	// changes only when it is itself part of the change.
-	relays, shapes map[string][]string
+	relays, shapes [][]int
 	// off are users that the files switch off.
-	off map[string][]string
+	off [][]int
 }
 
 func successors(g *graph.Graph) links {
-	next := links{map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}}
+	ids := g.IDs()
+	next := links{ids: ids, index: make(map[string]int, len(ids))}
+	for i, id := range ids {
+		next.index[id] = i
+	}
+	for _, table := range []*[][]int{&next.users, &next.parts, &next.relays, &next.shapes, &next.off} {
+		*table = make([][]int, len(ids))
+	}
+	add := func(table [][]int, from, to string) {
+		i := next.index[from]
+		table[i] = append(table[i], next.index[to])
+	}
 	live := func(id string) bool { n := g.Nodes[id]; return n != nil && !n.Disabled }
 	for _, edges := range [][]graph.Edge{g.Edges, g.Nested} {
 		for _, e := range edges {
@@ -388,15 +428,15 @@ func successors(g *graph.Graph) links {
 			switch from := g.Nodes[e.From]; {
 			case from == nil || !live(to):
 			case from.Disabled:
-				next.off[to] = append(next.off[to], e.From)
+				add(next.off, to, e.From)
 			case slices.Contains(from.Affects, to):
-				next.parts[to] = append(next.parts[to], e.From)
+				add(next.parts, to, e.From)
 			default:
-				next.users[to] = append(next.users[to], e.From)
+				add(next.users, to, e.From)
 			}
 		}
 	}
-	for _, id := range g.IDs() {
+	for _, id := range ids {
 		if !live(id) {
 			continue
 		}
@@ -406,103 +446,130 @@ func successors(g *graph.Graph) links {
 		}
 		for _, target := range g.Nodes[id].Affects {
 			if live(target) {
-				into[id] = append(into[id], target)
+				add(into, id, target)
 			}
 		}
 	}
-	for _, targets := range []map[string][]string{next.users, next.parts} {
-		for _, ids := range targets {
-			sort.Strings(ids)
+	for _, table := range [][][]int{next.users, next.parts} {
+		for _, targets := range table {
+			slices.Sort(targets)
 		}
 	}
 	return next
 }
 
-// state is a resource and how the effect got there, which decides where it goes.
-type state struct {
-	id string
+// state is a resource and how the effect got there, which decides where it
+// goes: the number of the resource times kinds, plus the flags below.
+type state int
+
+const (
 	// whole means the resource is reached as a part of something that changed, so
 	// it is not affected itself and passes nothing on to its other targets.
-	whole bool
+	whole state = 1 << iota
 	// shaping means every step so far was from a detail to what it details, as
 	// from a network ACL rule to its ACL. The change is still being located.
-	shaping bool
+	shaping
 	// near means only data sources lie between the change and this resource.
-	near bool
-}
+	near
+	// kinds is the number of combinations.
+	kinds
+)
 
-type step struct {
-	from     state
-	distance int
-}
+func (s state) node() int            { return int(s / kinds) }
+func (s state) is(flag state) bool   { return s&flag != 0 }
+func at(node int, flags state) state { return state(node)*kinds + flags }
 
-type reach struct {
-	states map[state]step
-	// steps holds the nearest way to each affected resource.
-	steps map[string]struct {
+// walker finds what a change reaches. It keeps its tables between walks, since
+// a plan can ask for thousands, and marks entries with the walk they are from.
+type walker struct {
+	next links
+	data []bool
+	run  int
+	// By state: how it was reached.
+	steps []struct{ run, distance, from int }
+	// By node: the nearest way to it as an affected resource.
+	first []struct {
+		run int
 		state
-		distance int
 	}
-	off map[string]bool
+	queue []state
+	// found and off are the affected and the switched-off nodes of this walk.
+	found, off []int
 }
 
-func walk(g *graph.Graph, next links, start string) reach {
-	first := state{id: start, shaping: true, near: true}
-	r := reach{states: map[state]step{first: {}}, steps: map[string]struct {
+func newWalker(g *graph.Graph, next links) *walker {
+	w := &walker{next: next, data: make([]bool, len(next.ids))}
+	for i, id := range next.ids {
+		w.data[i] = g.Nodes[id].Data
+	}
+	w.steps = make([]struct{ run, distance, from int }, len(next.ids)*int(kinds))
+	w.first = make([]struct {
+		run int
 		state
-		distance int
-	}{}, off: map[string]bool{}}
-	queue := []state{first}
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
-		distance := r.states[at].distance
-		visit := func(to state) {
-			if _, seen := r.states[to]; seen || to.id == start {
+	}, len(next.ids))
+	return w
+}
+
+func (w *walker) walk(start int) {
+	w.run++
+	w.queue, w.found, w.off = w.queue[:0], w.found[:0], w.off[:0]
+	origin := at(start, shaping|near)
+	w.steps[origin].run, w.steps[origin].distance, w.steps[origin].from = w.run, 0, -1
+	w.queue = append(w.queue, origin)
+	for head := 0; head < len(w.queue); head++ {
+		from := w.queue[head]
+		node := from.node()
+		visit := func(to int, flags state) {
+			reached := at(to, flags)
+			if to == start || w.steps[reached].run == w.run {
 				return
 			}
-			r.states[to] = step{at, distance + 1}
-			queue = append(queue, to)
-			if _, known := r.steps[to.id]; !known && !to.whole {
-				r.steps[to.id] = struct {
-					state
-					distance int
-				}{to, distance + 1}
+			step := &w.steps[reached]
+			step.run, step.distance, step.from = w.run, w.steps[from].distance+1, int(from)
+			w.queue = append(w.queue, reached)
+			if first := &w.first[to]; first.run != w.run && !reached.is(whole) {
+				first.run, first.state = w.run, reached
+				w.found = append(w.found, to)
 			}
 		}
-		for _, id := range next.users[at.id] {
+		for _, to := range w.next.users[node] {
 			// A bucket policy that names a role notices when the role changes, not
 			// when one of the role's own policies does.
-			if len(next.shapes[id]) > 0 && !at.near {
+			if len(w.next.shapes[to]) > 0 && !from.is(near) {
 				continue
 			}
-			visit(state{id: id, near: at.near && g.Nodes[id].Data})
+			if from.is(near) && w.data[to] {
+				visit(to, near)
+			} else {
+				visit(to, 0)
+			}
 		}
-		for _, id := range next.parts[at.id] {
-			visit(state{id: id, whole: true})
+		for _, to := range w.next.parts[node] {
+			visit(to, whole)
 		}
-		for _, id := range next.off[at.id] {
-			r.off[id] = true
-		}
-		if at.whole {
+		w.off = append(w.off, w.next.off[node]...)
+		if from.is(whole) {
 			continue
 		}
-		for _, id := range next.relays[at.id] {
-			visit(state{id: id, shaping: at.shaping})
+		for _, to := range w.next.relays[node] {
+			visit(to, from&shaping)
 		}
-		if at.shaping {
-			for _, id := range next.shapes[at.id] {
-				visit(state{id: id, shaping: true})
+		if from.is(shaping) {
+			for _, to := range w.next.shapes[node] {
+				visit(to, shaping)
 			}
 		}
 	}
-	return r
 }
 
-func (r reach) path(id string) []string {
+// distance is the number of steps to an affected node of the last walk.
+func (w *walker) distance(node int) int { return w.steps[w.first[node].state].distance }
+
+// path is the chain that leads to it.
+func (w *walker) path(node int) []string {
 	path := []string{}
-	for at := r.steps[id].state; at.id != ""; at = r.states[at].from {
-		path = append(path, at.id)
+	for from := int(w.first[node].state); from >= 0; from = w.steps[from].from {
+		path = append(path, w.next.ids[state(from).node()])
 	}
 	slices.Reverse(path)
 	return path

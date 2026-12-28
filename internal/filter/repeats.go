@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 )
 
@@ -134,7 +135,7 @@ func twins(g *graph.Graph) {
 	same := map[string][]string{}
 	for _, id := range g.IDs() {
 		n := g.Nodes[id]
-		if n.Group || n.Type == "module" || n.Type == "aws_subnet" {
+		if n.Group || n.Type == "module" || catalog.IsSubnet(n.Type) {
 			continue
 		}
 		slices.Sort(in[id])

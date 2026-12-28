@@ -37,6 +37,7 @@ Containment uses AWS attribute semantics, not arbitrary dependency edges:
 
 - Provider region → VPC → public/private/unknown subnet tier → resource.
 - Public tiers use public-IP auto-assignment, an explicit default route to an internet gateway, a `Name` tag, or the resource name; private names identify private tiers. A tag that says anything wins over the resource name. Missing evidence becomes `subnets`.
+- An `aws_default_subnet` sits in the default VPC declared or looked up beside it for the same provider. It counts as public, as AWS makes it, unless the files give it no public addresses or manage its main route table without an internet route.
 - Resources spanning subnets in one tier sit in that tier. Resources spanning public and private tiers sit in their common VPC.
 - IAM, Route53, CloudFront and S3 use `Global`, as a display convention. AWS types the catalog does not know sit in their region, or in a VPC when a subnet, VPC or security group attribute leads to one. The same attributes place collapsed modules. Non-AWS resources remain ungrouped plain nodes, without inferred AWS placement. A collapsed module is placed in an AWS region only when its source is evidently AWS: a registry address whose provider segment is `aws` (`namespace/name/aws`, optionally behind a registry hostname), or a repository named `terraform-aws-*`.
 - Non-literal regions retain their expression label. Accounts are never inferred.
