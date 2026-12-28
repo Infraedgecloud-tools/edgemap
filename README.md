@@ -8,12 +8,12 @@ without cloud credentials, `terraform init`, or executing Terraform.
 ## Install
 
 The current release is the candidate
-[v0.1.0-rc.1](https://github.com/Infraedgecloud-tools/edgemap/releases/tag/v0.1.0-rc.1).
+[v0.1.0-rc.2](https://github.com/Infraedgecloud-tools/edgemap/releases/tag/v0.1.0-rc.2).
 Download the archive for your platform from that page and check it against
 `checksums.txt`, or build it with Go 1.27:
 
 ```sh
-go install github.com/Infraedgecloud-tools/edgemap/cmd/edgemap@v0.1.0-rc.1
+go install github.com/Infraedgecloud-tools/edgemap/cmd/edgemap@v0.1.0-rc.2
 edgemap render path/to/terraform
 ```
 
@@ -174,11 +174,14 @@ Use it after `actions/checkout`, with `contents: read`. Until v0.1.0 exists, pas
 the candidate explicitly:
 
 ```yaml
-- uses: Infraedgecloud-tools/edgemap@v0.1.0-rc.1
+- uses: Infraedgecloud-tools/edgemap@v0.1.0-rc.2
   with:
     directory: ./infrastructure
-    version: v0.1.0-rc.1
+    version: v0.1.0-rc.2
 ```
+
+On Windows runners, use `Infraedgecloud-tools/edgemap@main` with the same `version`
+for now: the Action at that tag needs `unzip`, which GitHub's Windows image no longer has.
 
 Pin the Action to the release commit SHA in production workflows. It uploads only
 the SVG and adds a download link to the job summary; it does not post PR comments

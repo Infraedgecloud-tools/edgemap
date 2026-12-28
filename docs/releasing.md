@@ -3,7 +3,9 @@
 ## Current status
 
 - `v0.1.0-rc.1` was published on 2026-10-22 from `main` at `4571514`: https://github.com/Infraedgecloud-tools/edgemap/releases/tag/v0.1.0-rc.1
-- Every candidate gate passed in [release run 39705613006](https://github.com/Infraedgecloud-tools/edgemap/actions/runs/39705613006):
+- `v0.1.0-rc.2` was published on 2026-12-28 from `main` at `e94f97a`: https://github.com/Infraedgecloud-tools/edgemap/releases/tag/v0.1.0-rc.2
+- In [release run 52309316746](https://github.com/Infraedgecloud-tools/edgemap/actions/runs/52309316746) the release, both Homebrew checks and the Action on Linux and macOS passed. **The Action on Windows failed**: GitHub's Windows image no longer has `unzip`. The Windows binaries were published and are not affected. The tag still has the old `action.yml`; `main` has the fix, and `.github/workflows/action.yml` now tests the Action on all three systems whenever it changes.
+- Every gate of `v0.1.0-rc.1` passed in [release run 39705613006](https://github.com/Infraedgecloud-tools/edgemap/actions/runs/39705613006):
   - release;
   - Homebrew install, version check and render on macOS and Linux, using the generated cask from a local tap;
   - the Action on Linux, macOS and Windows, three calls each.

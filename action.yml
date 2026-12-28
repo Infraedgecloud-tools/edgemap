@@ -40,7 +40,9 @@ runs:
         else
           printf '%s  %s\n' "$expected" "$archive" | shasum -a 256 --check -
         fi
-        if [[ "$extension" == zip ]]; then unzip -q "$archive"; else tar -xzf "$archive"; fi
+        # Windows runners have no unzip. The tar that ships with Windows reads zip
+        # files; the one from Git, which comes first on the path, does not.
+        if [[ "$extension" == zip ]]; then "${SYSTEMROOT//\\//}/System32/tar.exe" -xf "$archive"; else tar -xzf "$archive"; fi
         printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
     - name: Render configuration
       id: render
