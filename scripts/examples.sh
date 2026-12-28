@@ -4,7 +4,7 @@ set -euo pipefail
 # Icons are fetched once into the user cache; the SVGs embed them as data URIs.
 go build -o "${TMPDIR:-/tmp}/edgemap-examples" ./cmd/edgemap
 bin="${TMPDIR:-/tmp}/edgemap-examples"
-for fixture in two-tier multi-az local-modules vpc-module for-each broken existing-vpc; do
+for fixture in two-tier multi-az local-modules vpc-module for-each broken existing-vpc default-vpc; do
   "$bin" render "testdata/$fixture" --out "docs/examples/$fixture.svg"
 done
 # A synthetic plan (addresses, types and actions only) drives the overlay example.

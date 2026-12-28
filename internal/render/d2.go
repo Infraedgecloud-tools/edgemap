@@ -201,14 +201,15 @@ type look struct {
 }
 
 var styles = map[string]look{
-	"region":         {"#FFFFFF", "#00A4A6", "#0B6E70", 4},
-	"global":         {"#F8FAFC", "#94A3B8", "#475569", 4},
-	"plan":           {"#F8FAFC", "#94A3B8", "#475569", 4},
-	"aws_vpc":        {"#FCFAFF", "#8C4FFF", "#5B21B6", 0},
-	"aws_vpc_module": {"#FCFAFF", "#8C4FFF", "#5B21B6", 0},
-	"public":         {"#F2F8E9", "#7AA116", "#3F6212", 0},
-	"private":        {"#EAF6FB", "#147EBA", "#075985", 0},
-	"tier":           {"#F1F5F9", "#94A3B8", "#475569", 0},
+	"region":          {"#FFFFFF", "#00A4A6", "#0B6E70", 4},
+	"global":          {"#F8FAFC", "#94A3B8", "#475569", 4},
+	"plan":            {"#F8FAFC", "#94A3B8", "#475569", 4},
+	"aws_vpc":         {"#FCFAFF", "#8C4FFF", "#5B21B6", 0},
+	"aws_default_vpc": {"#FCFAFF", "#8C4FFF", "#5B21B6", 0},
+	"aws_vpc_module":  {"#FCFAFF", "#8C4FFF", "#5B21B6", 0},
+	"public":          {"#F2F8E9", "#7AA116", "#3F6212", 0},
+	"private":         {"#EAF6FB", "#147EBA", "#075985", 0},
+	"tier":            {"#F1F5F9", "#94A3B8", "#475569", 0},
 }
 
 func appearance(n *graph.Node) look {
@@ -238,6 +239,12 @@ func label(n *graph.Node) string {
 		lines = []string{n.Label + " subnets"}
 	case n.Type == "region" && n.Label == "unknown":
 		lines = []string{"region not set"}
+	case n.Type == "aws_default_vpc":
+		if lines[0] == "default" || lines[0] == "Default VPC" {
+			lines = []string{"Default VPC"}
+		} else {
+			lines = []string{"Default VPC · " + lines[0]}
+		}
 	case n.Type == "module":
 		// The registry path without its host-like tail reads best: the version is
 		// in the configuration, and inspect shows the full source.

@@ -19,6 +19,16 @@ import (
 	"github.com/d2lang/d2/lib/textmeasure"
 )
 
+// spacing is closer than D2's own, which leaves so much room around boxes and
+// arrows that the text of a large diagram becomes too small to read.
+var spacing = d2elklayout.ConfigurableOpts{
+	Algorithm:       d2elklayout.DefaultOpts.Algorithm,
+	NodeSpacing:     40,
+	EdgeNodeSpacing: 20,
+	Padding:         "[top=24,left=24,bottom=24,right=24]",
+	SelfLoopSpacing: d2elklayout.DefaultOpts.SelfLoopSpacing,
+}
+
 // SVG compiles D2 source and inlines icons. Relative icon references are
 // resolved against iconDir.
 func SVG(ctx context.Context, input, layout, iconDir string) ([]byte, error) {
@@ -32,7 +42,9 @@ func SVG(ctx context.Context, input, layout, iconDir string) ([]byte, error) {
 	resolver := func(engine string) (d2graph.LayoutGraph, error) {
 		switch engine {
 		case "elk":
-			return d2elklayout.DefaultLayout, nil
+			return func(ctx context.Context, g *d2graph.Graph) error {
+				return d2elklayout.Layout(ctx, g, &spacing)
+			}, nil
 		case "dagre":
 			return d2dagrelayout.DefaultLayout, nil
 		default:

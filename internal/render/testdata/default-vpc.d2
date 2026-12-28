@@ -1,0 +1,69 @@
+direction: down
+title: "Terraform architecture" { shape: text; near: top-center; style.font-size: 24; style.bold: true }
+n6554922d53280bca.n8c5d05a63be4577e.nc41e9ec1b44b719a: "orders\naws_db_instance\nSG: web" {
+  style.border-radius: 8
+  style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
+  style.font-size: 16
+}
+n6554922d53280bca.n8c5d05a63be4577e.n01e4edc2e3538436.n732f2be28d4c3f56: "a\naws_default_subnet" {
+  style.border-radius: 8
+  style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
+  style.font-size: 16
+}
+n6554922d53280bca.n8c5d05a63be4577e: "Default VPC" {
+  label.near: top-left
+  style.fill: "#FCFAFF"
+  style.stroke: "#8C4FFF"
+  style.font-color: "#5B21B6"
+  style.font-size: 18
+  style.border-radius: 6
+}
+n6554922d53280bca.n8c5d05a63be4577e.n01e4edc2e3538436: "public subnets" {
+  label.near: top-left
+  style.fill: "#F2F8E9"
+  style.stroke: "#7AA116"
+  style.font-color: "#3F6212"
+  style.font-size: 18
+  style.border-radius: 6
+}
+n6554922d53280bca.n8c5d05a63be4577e.n01e4edc2e3538436.n34a62f9385c1344b: "web\naws_instance\nSG: web" {
+  style.border-radius: 8
+  style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
+  style.font-size: 16
+}
+n8001c27439650c5c.nd9c5d089e30e490f: "assets\naws_s3_bucket" {
+  style.border-radius: 8
+  style.fill: "#FFFFFF"
+  style.stroke: "#94A3B8"
+  style.stroke-width: 1
+  style.font-color: "#0F172A"
+  style.font-size: 16
+}
+n8001c27439650c5c: "Global" {
+  label.near: top-left
+  style.fill: "#F8FAFC"
+  style.stroke: "#94A3B8"
+  style.font-color: "#475569"
+  style.font-size: 18
+  style.border-radius: 6
+  style.stroke-dash: 4
+}
+n6554922d53280bca: "eu-west-2" {
+  label.near: top-left
+  style.fill: "#FFFFFF"
+  style.stroke: "#00A4A6"
+  style.font-color: "#0B6E70"
+  style.font-size: 18
+  style.border-radius: 6
+  style.stroke-dash: 4
+}
+legend: "Arrows: consumer → dependency; nesting\nreplaces child → parent edges." { shape: text; near: bottom-center }
