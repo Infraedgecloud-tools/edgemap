@@ -84,6 +84,17 @@ var effects = map[string]Effect{
 	"aws_network_acl_rule":                               on("network_acl_id"),
 	"aws_eip_association":                                relay("instance_id", "network_interface_id"),
 	"aws_volume_attachment":                              relay("instance_id"),
+	"aws_vpc_endpoint":                                   on("route_table_ids"),
+	"aws_vpc_endpoint_policy":                            on("vpc_endpoint_id"),
+	"aws_ec2_transit_gateway_route":                      relay("transit_gateway_route_table_id"),
+	"aws_ec2_transit_gateway_route_table_propagation":    relay("transit_gateway_route_table_id"),
+	"aws_ec2_transit_gateway_route_table_association":    relay("transit_gateway_attachment_id"),
+	"aws_ecr_repository_policy":                          on("repository"),
+	"aws_dynamodb_resource_policy":                       on("resource_arn"),
+	"aws_kinesis_resource_policy":                        on("resource_arn"),
+	"aws_opensearch_domain_policy":                       on("domain_name"),
+	"aws_elasticsearch_domain_policy":                    on("domain_name"),
+	"aws_backup_vault_policy":                            on("backup_vault_name"),
 	"aws_efs_mount_target":                               on("file_system_id"),
 	"aws_efs_file_system_policy":                         on("file_system_id"),
 	"aws_wafv2_web_acl_association":                      relay("resource_arn"),
@@ -104,11 +115,26 @@ func EffectOf(kind string) (Effect, bool) {
 	if w, ok := wiring[kind]; ok && len(w.Owner) == 1 && (w.Owner[0] == "rest_api_id" || w.Owner[0] == "api_id") {
 		return Effect{On: w.Owner, Relay: true}, true
 	}
-	return Effect{}, false
+	// An unlisted attachment carries what it attaches; graph finds its target.
+	return Effect{Relay: true}, Joins(kind)
 }
 
 // Managed reports whether an address names something Terraform manages rather
 // than a data source it only reads.
 func Managed(address string) bool {
-	return !strings.HasPrefix(address, "data.") && !strings.Contains(address, ".data.")
+	for strings.HasPrefix(address, "module.") {
+		// Module names are single words, and one of them may be "data".
+		_, rest, ok := strings.Cut(strings.TrimPrefix(address, "module."), ".")
+		if !ok {
+			return true
+		}
+		address = rest
+	}
+	return !strings.HasPrefix(address, "data.")
+}
+
+// Extends reports whether an AWS type without an entry above exists to act on
+// another resource, going by its name.
+func Extends(kind string) bool {
+	return Joins(kind) || strings.HasPrefix(kind, "aws_") && strings.HasSuffix(kind, "_policy")
 }

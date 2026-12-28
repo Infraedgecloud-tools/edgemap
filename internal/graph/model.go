@@ -46,8 +46,9 @@ type Edge struct {
 type Graph struct {
 	Nodes map[string]*Node
 	Edges []Edge
-	// Nested holds the references that nesting already shows, such as a subnet's
-	// to its VPC. Diagrams leave them out; they are dependencies all the same.
+	// Nested holds the dependencies that diagrams leave out: references that
+	// nesting already shows, such as a subnet's to its VPC, what the provider of a
+	// resource is configured from, and what each.value may stand for in a module.
 	Nested   []Edge
 	Warnings []string
 	// Omitted counts switched-off resources removed by the display filter.

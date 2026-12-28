@@ -38,12 +38,16 @@ func (Terraform) Load(ctx context.Context, dir string) (source.Result, error) {
 	if err != nil {
 		return source.Result{}, fmt.Errorf("read configuration directory: %w", err)
 	}
+	names := map[string]bool{}
+	for _, entry := range entries {
+		names[entry.Name()] = true
+	}
 	var result source.Result
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".tf") && !strings.HasSuffix(entry.Name(), ".tf.json") {
+		if entry.IsDir() || !configuration(entry.Name()) || replaced(entry.Name(), names) {
 			continue
 		}
 		filename := filepath.Join(dir, entry.Name())
@@ -66,7 +70,77 @@ func (Terraform) Load(ctx context.Context, dir string) (source.Result, error) {
 		}
 		collect(file, &result)
 	}
+	result.Blocks = mergeOverrides(result.Blocks)
 	return result, nil
+}
+
+func configuration(name string) bool {
+	for _, suffix := range []string{".tf", ".tf.json", ".tofu", ".tofu.json"} {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// replaced reports whether OpenTofu would read another file instead: main.tofu
+// takes the place of main.tf.
+func replaced(name string, names map[string]bool) bool {
+	if base, ok := strings.CutSuffix(name, ".tf"); ok {
+		return names[base+".tofu"]
+	}
+	if base, ok := strings.CutSuffix(name, ".tf.json"); ok {
+		return names[base+".tofu.json"]
+	}
+	return false
+}
+
+func overrides(filename string) bool {
+	base := strings.TrimSuffix(filepath.Base(filename), ".json")
+	base = strings.TrimSuffix(base, filepath.Ext(base))
+	return base == "override" || strings.HasSuffix(base, "_override")
+}
+
+// mergeOverrides applies *_override.tf files the way Terraform does: after all
+// others, replacing single arguments and nested block types, not whole blocks.
+func mergeOverrides(blocks []source.Block) []source.Block {
+	key := func(b source.Block) string {
+		alias, _ := b.Attributes["alias"].Value.(string)
+		return strings.Join(append([]string{b.Kind, alias}, b.Labels...), "\x00")
+	}
+	kept := make([]source.Block, 0, len(blocks))
+	originals := map[string]int{}
+	for _, b := range blocks {
+		if !overrides(b.File) {
+			originals[key(b)] = len(kept)
+			kept = append(kept, b)
+		}
+	}
+	for _, b := range blocks {
+		if !overrides(b.File) {
+			continue
+		}
+		at, ok := originals[key(b)]
+		if !ok || b.Kind == "locals" {
+			kept = append(kept, b) // a later local wins by name
+			continue
+		}
+		replacedNames := map[string]bool{}
+		for name := range b.Attributes {
+			replacedNames[strings.SplitN(name, ".", 2)[0]] = true
+		}
+		merged := map[string]source.Attribute{}
+		for name, attr := range kept[at].Attributes {
+			if !replacedNames[strings.SplitN(name, ".", 2)[0]] {
+				merged[name] = attr
+			}
+		}
+		for name, attr := range b.Attributes {
+			merged[name] = attr
+		}
+		kept[at].Attributes = merged
+	}
+	return kept
 }
 
 func collect(file *hcl.File, result *source.Result) {

@@ -23,6 +23,12 @@ import (
 type builder struct {
 	expansions map[string][]string
 	moduleDeps map[string][]string
+	// providerRefs holds what the provider of each resource is configured from.
+	providerRefs map[string][]string
+	// eachInputs holds what each.value may stand for in a module input. It is the
+	// whole of for_each, too loose to draw, so it only counts when wide is set.
+	eachInputs map[string][]string
+	wide       bool
 	graph      *Graph
 	source     source.Source
 	outputs    map[string][]string
@@ -45,11 +51,13 @@ type Options struct {
 
 // scope is what a module inherits from its caller.
 type scope struct {
-	prefix   string
-	regions  map[string]string
-	inputs   map[string]cty.Value
-	disabled bool
-	depth    int
+	prefix  string
+	regions map[string]string
+	// providers holds what each provider configuration refers to.
+	providers map[string][]string
+	inputs    map[string]cty.Value
+	disabled  bool
+	depth     int
 }
 
 // Static limits keep hostile or generated configuration from exhausting memory or time.
@@ -68,7 +76,7 @@ func Build(ctx context.Context, input source.Source, dir string) (*Graph, error)
 }
 
 func BuildWith(ctx context.Context, input source.Source, dir string, options Options) (*Graph, error) {
-	b := builder{options: options, expansions: map[string][]string{}, moduleDeps: map[string][]string{}, graph: &Graph{Nodes: map[string]*Node{}}, source: input, outputs: map[string][]string{}, inputs: map[string][]string{}, modules: map[string]string{}, active: map[string]bool{}}
+	b := builder{options: options, expansions: map[string][]string{}, moduleDeps: map[string][]string{}, providerRefs: map[string][]string{}, eachInputs: map[string][]string{}, graph: &Graph{Nodes: map[string]*Node{}}, source: input, outputs: map[string][]string{}, inputs: map[string][]string{}, modules: map[string]string{}, active: map[string]bool{}}
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -148,7 +156,24 @@ func (b *builder) load(ctx context.Context, dir string, caller scope) error {
 	for key, value := range caller.regions {
 		regions[key] = value
 	}
+	providers := map[string][]string{}
+	for key, refs := range caller.providers {
+		providers[key] = refs
+	}
 	module := evaluator(result.Blocks, caller.inputs)
+	for _, block := range result.Blocks {
+		if block.Kind != "provider" {
+			continue
+		}
+		key := block.Labels[0]
+		if alias := textAttr(block.Attributes, "alias"); alias != "" {
+			key += "." + alias
+		}
+		providers[key] = nil
+		for _, attr := range block.Attributes {
+			providers[key] = append(providers[key], scopedRefs(scope, attr.References)...)
+		}
+	}
 	for _, block := range result.Blocks {
 		if block.Kind == "provider" && block.Labels[0] == "aws" {
 			alias := textAttr(block.Attributes, "alias")
@@ -174,7 +199,7 @@ func (b *builder) load(ctx context.Context, dir string, caller scope) error {
 		switch block.Kind {
 		case "locals":
 			for name, attr := range block.Attributes {
-				b.forward(scope+"local."+name, scope, attr)
+				b.forward(scope+"local."+name, scope, attr, nil)
 			}
 		case "output":
 			b.outputs[scope+"output."+block.Labels[0]] = scopedRefs(scope, block.Attributes["value"].References)
@@ -204,10 +229,10 @@ func (b *builder) load(ctx context.Context, dir string, caller scope) error {
 			}
 			fan := instances(module, block.Attributes)
 			n := &Node{ID: id, Type: block.Labels[0], Label: block.Labels[1], Data: block.Kind == "data", Region: region, Scope: scope, Attributes: block.Attributes}
+			b.providerRefs[id] = providers[providerOf(block)]
 			n.Badge, n.Disabled = fan.badge, fan.none || caller.disabled
 			b.warnMultiplicity(id, fan)
-			// Terraform merges *_override.tf files into earlier declarations by design.
-			if previous := b.graph.Nodes[id]; previous != nil && !overrideFile(block.File) {
+			if previous := b.graph.Nodes[id]; previous != nil {
 				b.graph.Warnings = append(b.graph.Warnings, id+": declared more than once; using "+filepath.Base(block.File))
 			}
 			b.add(n)
@@ -227,13 +252,22 @@ func (b *builder) load(ctx context.Context, dir string, caller scope) error {
 				}
 				childProviders[key] = region
 			}
+			childRefs := map[string][]string{}
+			for key, refs := range providers {
+				if !strings.Contains(key, ".") {
+					childRefs[key] = refs
+				}
+			}
+			for key, provider := range block.Attributes["providers"].Bindings {
+				childRefs[key] = providers[provider]
+			}
 			if local || installed != "" {
 				child := installed
 				if local {
 					child = filepath.Join(real, src)
 				}
 				for input, attr := range block.Attributes {
-					b.forward(id+".var."+input, scope, attr)
+					b.forward(id+".var."+input, scope, attr, block.Attributes["for_each"].References)
 				}
 				inputs := map[string]cty.Value{}
 				for name, attr := range block.Attributes {
@@ -241,7 +275,7 @@ func (b *builder) load(ctx context.Context, dir string, caller scope) error {
 				}
 				b.warnMultiplicity(id, fan)
 				start := len(b.order)
-				if err := b.load(ctx, child, callee(id, childProviders, inputs, fan.none || caller.disabled, caller.depth+1)); errors.Is(err, errLimit) {
+				if err := b.load(ctx, child, callee(id, childProviders, childRefs, inputs, fan.none || caller.disabled, caller.depth+1)); errors.Is(err, errLimit) {
 					return err
 				} else if err != nil {
 					b.graph.Warnings = append(b.graph.Warnings, id+": "+err.Error())
@@ -278,8 +312,8 @@ func (b *builder) load(ctx context.Context, dir string, caller scope) error {
 	return nil
 }
 
-func callee(id string, regions map[string]string, inputs map[string]cty.Value, disabled bool, depth int) scope {
-	return scope{prefix: id + ".", regions: regions, inputs: inputs, disabled: disabled, depth: depth}
+func callee(id string, regions map[string]string, providers map[string][]string, inputs map[string]cty.Value, disabled bool, depth int) scope {
+	return scope{prefix: id + ".", regions: regions, providers: providers, inputs: inputs, disabled: disabled, depth: depth}
 }
 
 // evaluator prepares a module's variables and locals.
@@ -355,9 +389,16 @@ func bareExpression(raw string) string {
 }
 
 // forward records what a local or a module input stands for. The attributes of a
-// written-out object are recorded one by one as well as together.
-func (b *builder) forward(key, scope string, attr source.Attribute) {
-	b.inputs[key] = scopedRefs(scope, attr.References)
+// written-out object are recorded one by one as well as together. each holds what
+// the module's for_each refers to, for inputs that say each.value.
+func (b *builder) forward(key, scope string, attr source.Attribute, each []string) {
+	record := func(key string, refs []string) {
+		b.inputs[key] = scopedRefs(scope, refs)
+		if slices.ContainsFunc(refs, func(ref string) bool { return ref == "each" || strings.HasPrefix(ref, "each.") }) {
+			b.eachInputs[key] = scopedRefs(scope, each)
+		}
+	}
+	record(key, attr.References)
 	if attr.Expr == nil {
 		return
 	}
@@ -368,9 +409,22 @@ func (b *builder) forward(key, scope string, attr source.Attribute) {
 	for _, pair := range pairs {
 		name, diags := pair.Key.Value(nil)
 		if !diags.HasErrors() && name.Type() == cty.String && name.IsKnown() && !name.IsNull() {
-			b.inputs[key+"."+name.AsString()] = scopedRefs(scope, source.References(pair.Value))
+			record(key+"."+name.AsString(), source.References(pair.Value))
 		}
 	}
+}
+
+// providerOf names the provider configuration a block uses.
+func providerOf(block source.Block) string {
+	attr := block.Attributes["provider"]
+	if len(attr.References) == 1 {
+		return attr.References[0]
+	}
+	if attr.Raw != "" {
+		return bareExpression(attr.Raw)
+	}
+	name, _, _ := strings.Cut(block.Labels[0], "_")
+	return name
 }
 
 func (b *builder) add(n *Node) {
@@ -490,6 +544,9 @@ func (b *builder) resolve(ref string, seen map[string]bool) []string {
 	// The longest match wins, so one attribute of an object does not stand for all of it.
 	for key := ref; key != ""; key = key[:max(0, strings.LastIndex(key, "."))] {
 		if refs, ok := b.inputs[key]; ok {
+			if b.wide {
+				refs = append(slices.Clone(refs), b.eachInputs[key]...)
+			}
 			return b.resolveAll(refs, seen)
 		}
 	}
@@ -573,6 +630,15 @@ func (b *builder) edges() {
 				counts[[2]string{id, ref}]++
 			}
 		}
+		// Dependencies that are real but would clutter a diagram.
+		b.wide = true
+		loose := append(b.references(n), b.resolveAll(b.providerRefs[id], map[string]bool{})...)
+		b.wide = false
+		for _, ref := range loose {
+			if ref != id && counts[[2]string{id, ref}] == 0 {
+				nested[[2]string{id, ref}]++
+			}
+		}
 	}
 	b.graph.Edges, b.graph.Nested = sortedEdges(counts), sortedEdges(nested)
 }
@@ -593,11 +659,6 @@ func sortedEdges(counts map[[2]string]int) []Edge {
 		edges = append(edges, Edge{From: key[0], To: key[1], Count: counts[key]})
 	}
 	return edges
-}
-
-func overrideFile(name string) bool {
-	base := strings.TrimSuffix(filepath.Base(name), ".json")
-	return base == "override.tf" || strings.HasSuffix(base, "_override.tf")
 }
 
 // fanOut is what count or for_each says about the number of instances.

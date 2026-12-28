@@ -4,6 +4,7 @@ package impact
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -35,6 +36,8 @@ type Report struct {
 	Gaps     []string   `json:"gaps"`
 	Changed  []Changed  `json:"changed"`
 	Affected []Affected `json:"affected"`
+	// stays holds the nodes with an instance that outlives the plan.
+	stays map[string]bool
 }
 
 type Summary struct {
@@ -43,7 +46,8 @@ type Summary struct {
 	Changes  map[string]int `json:"changes"`
 	Changed  int            `json:"changed_resources"`
 	Affected int            `json:"affected_resources"`
-	// Unplanned counts the affected resources that the plan leaves alone.
+	// Unplanned counts the affected resources that the plan leaves alone, or only
+	// gives new tags.
 	Unplanned int `json:"affected_not_in_plan"`
 }
 
@@ -77,7 +81,8 @@ type Affected struct {
 	Causes int `json:"causes"`
 	// Worst is the most disruptive action among them.
 	Worst string `json:"worst_cause"`
-	// Changing means that the plan also updates or replaces the resource itself.
+	// Changing means that the plan also updates or replaces the resource itself,
+	// in more than its tags.
 	Changing bool `json:"changing"`
 }
 
@@ -87,10 +92,8 @@ var rank = map[string]int{"forget": 1, "create": 2, "update": 3, "replace": 4, "
 // actionOf names what a plan does to an instance; empty means nothing.
 func actionOf(actions []string) string {
 	switch strings.Join(actions, ",") {
-	case "delete,create", "create,delete":
+	case "delete,create", "create,delete", "create,forget":
 		return "replace"
-	case "create,forget":
-		return "create"
 	case "no-op", "read":
 		return ""
 	}
@@ -140,7 +143,14 @@ func FromPlan(g *graph.Graph, details plan.Details) (*Report, error) {
 	if details.Partial {
 		report.Gaps = append(report.Gaps, "Terraform says the plan is not complete, so there are changes it does not list")
 	}
+	for _, n := range g.Nodes {
+		if n.Data {
+			// A plan does not list the data sources it read, whatever the files say.
+			n.Disabled = false
+		}
+	}
 	entries := map[string]*Changed{}
+	report.stays = map[string]bool{}
 	for _, detail := range details.Changes {
 		address, err := plan.Address(detail.Address)
 		if err != nil {
@@ -153,7 +163,13 @@ func FromPlan(g *graph.Graph, details plan.Details) (*Report, error) {
 		if n := g.Nodes[node]; n != nil {
 			n.Disabled = false // the plan knows better than the files
 		}
+		if err := moved(g, detail.Previous, node); err != nil {
+			return nil, err
+		}
 		action := actionOf(detail.Change.Change.Actions)
+		if action == "" || action == "update" || action == "replace" {
+			report.stays[node] = true
+		}
 		if action == "" {
 			continue
 		}
@@ -161,7 +177,7 @@ func FromPlan(g *graph.Graph, details plan.Details) (*Report, error) {
 		effect := Behaviour
 		if action == "forget" {
 			effect = StateOnly
-		} else if action == "update" && labelsOnly(detail.Attributes) {
+		} else if action == "update" && labelsOnly(detail.Type, detail.Attributes) {
 			effect = Labels
 		}
 		entry := entries[address]
@@ -195,8 +211,42 @@ func FromPlan(g *graph.Graph, details plan.Details) (*Report, error) {
 	return report, nil
 }
 
+// moved lets a new address stand for the one the earlier files used.
+func moved(g *graph.Graph, previous, node string) error {
+	if previous == "" || node == "" {
+		return nil
+	}
+	old, err := plan.Address(previous)
+	if err != nil {
+		return err
+	}
+	if old == node || g.Nodes[old] == nil {
+		return nil
+	}
+	for _, edges := range []*[]graph.Edge{&g.Edges, &g.Nested} {
+		for i := range *edges {
+			if (*edges)[i].To == old {
+				(*edges)[i].To = node
+			}
+		}
+	}
+	for _, n := range g.Nodes {
+		for i, target := range n.Affects {
+			if target == old {
+				n.Affects[i] = node
+			}
+		}
+	}
+	g.Nodes[old].Disabled = true
+	return nil
+}
+
 // labelsOnly needs to know that something changed, and that tags are all of it.
-func labelsOnly(attributes []string) bool {
+// Elsewhere tags can do more: on Google Cloud they select firewall rules.
+func labelsOnly(kind string, attributes []string) bool {
+	if !strings.HasPrefix(kind, "aws_") && !strings.HasPrefix(kind, "azurerm_") {
+		return false
+	}
 	for _, name := range attributes {
 		if name != "tags" && name != "tags_all" {
 			return false
@@ -246,11 +296,12 @@ func trace(g *graph.Graph, report *Report) {
 		case c.Action == "update" || c.Action == "replace":
 			changing[c.node] = c.Effect == Behaviour
 		default:
-			passing[c.node] = true
+			passing[c.node] = !report.stays[c.node]
 		}
 	}
 	reached := map[string]*Affected{}
 	cache := map[string][]string{}
+	off := map[string]bool{}
 	for i := range report.Changed {
 		c := &report.Changed[i]
 		if !c.Found || c.Effect != Behaviour {
@@ -258,8 +309,8 @@ func trace(g *graph.Graph, report *Report) {
 		}
 		ids, known := cache[c.node]
 		if !known {
-			from := walk(next, c.node)
-			for id := range from {
+			reach := walk(g, next, c.node)
+			for id := range reach.steps {
 				if n := g.Nodes[id]; id != c.node && !passing[id] && !n.Data && !graph.Synthetic(n.Type) {
 					ids = append(ids, id)
 				}
@@ -267,15 +318,17 @@ func trace(g *graph.Graph, report *Report) {
 			sort.Strings(ids)
 			cache[c.node] = ids
 			for _, id := range ids {
-				path := pathTo(from, id)
 				a := reached[id]
 				if a == nil {
 					a = &Affected{Address: id, Type: g.Nodes[id].Type, Changing: changing[id]}
 					reached[id] = a
 				}
-				if a.Path == nil || len(path)-1 < a.Distance {
-					a.Path, a.Distance = path, len(path)-1
+				if distance := reach.steps[id].distance; a.Path == nil || distance < a.Distance {
+					a.Path, a.Distance = reach.path(id), distance
 				}
+			}
+			for id := range reach.off {
+				off[id] = true
 			}
 		}
 		for _, id := range ids {
@@ -299,7 +352,7 @@ func trace(g *graph.Graph, report *Report) {
 		}
 		return a.Address < b.Address
 	})
-	report.gaps(g)
+	report.gaps(g, off)
 	report.Complete = len(report.Gaps) == 0
 	report.Summary.Changed, report.Summary.Affected = len(report.Changed), len(report.Affected)
 	// Readers in other languages should never meet null where a list belongs.
@@ -308,89 +361,159 @@ func trace(g *graph.Graph, report *Report) {
 	report.Affected = append([]Affected{}, report.Affected...)
 }
 
-// links are the steps an effect can take from a resource. first are the extra
-// steps open only to the resource that changes. ends holds the resources that an
-// effect only reaches in one step: a bucket policy that names a role notices when
-// the role changes, not when one of the role's own policies does.
+// links are the steps an effect can take from a resource.
 type links struct {
-	always, first map[string][]string
-	ends          map[string]bool
+	// users refer to the resource.
+	users map[string][]string
+	// parts shape the resource: the rules of a security group. They are not
+	// affected by it, but whatever refers to them depends on both.
+	parts map[string][]string
+	// relays are what the resource passes effects on to; shapes are what it
+	// changes only when it is itself part of the change.
+	relays, shapes map[string][]string
+	// off are users that the files switch off.
+	off map[string][]string
 }
 
 func successors(g *graph.Graph) links {
-	next := links{always: map[string][]string{}, first: map[string][]string{}, ends: map[string]bool{}}
+	next := links{map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}, map[string][]string{}}
 	live := func(id string) bool { n := g.Nodes[id]; return n != nil && !n.Disabled }
-	add := func(edges []graph.Edge) {
+	for _, edges := range [][]graph.Edge{g.Edges, g.Nested} {
 		for _, e := range edges {
 			to := e.To
 			// A tier of a collapsed VPC module stands for that module.
 			for n := g.Nodes[to]; n != nil && graph.Synthetic(n.Type) && n.Container != ""; n = g.Nodes[to] {
 				to = n.Container
 			}
-			// A rule does not depend on the group it shapes: it is part of it.
-			if live(e.From) && live(to) && !slices.Contains(g.Nodes[e.From].Affects, to) {
-				next.always[to] = append(next.always[to], e.From)
+			switch from := g.Nodes[e.From]; {
+			case from == nil || !live(to):
+			case from.Disabled:
+				next.off[to] = append(next.off[to], e.From)
+			case slices.Contains(from.Affects, to):
+				next.parts[to] = append(next.parts[to], e.From)
+			default:
+				next.users[to] = append(next.users[to], e.From)
 			}
 		}
 	}
-	add(g.Edges)
-	add(g.Nested)
 	for _, id := range g.IDs() {
 		if !live(id) {
 			continue
 		}
-		effect, shapes := catalog.EffectOf(g.Nodes[id].Type)
-		next.ends[id] = shapes && !effect.Relay
+		into := next.shapes
+		if effect, _ := catalog.EffectOf(g.Nodes[id].Type); effect.Relay {
+			into = next.relays
+		}
 		for _, target := range g.Nodes[id].Affects {
-			switch {
-			case !live(target):
-			case effect.Relay:
-				next.always[id] = append(next.always[id], target)
-			default:
-				next.first[id] = append(next.first[id], target)
+			if live(target) {
+				into[id] = append(into[id], target)
 			}
 		}
 	}
-	for _, targets := range next.always {
-		sort.Strings(targets)
+	for _, targets := range []map[string][]string{next.users, next.parts} {
+		for _, ids := range targets {
+			sort.Strings(ids)
+		}
 	}
 	return next
 }
 
-// walk returns the node that each reached node was first reached from.
-func walk(next links, start string) map[string]string {
-	from := map[string]string{start: ""}
-	queue := []string{start}
+// state is a resource and how the effect got there, which decides where it goes.
+type state struct {
+	id string
+	// whole means the resource is reached as a part of something that changed, so
+	// it is not affected itself and passes nothing on to its other targets.
+	whole bool
+	// shaping means every step so far was from a detail to what it details, as
+	// from a network ACL rule to its ACL. The change is still being located.
+	shaping bool
+	// near means only data sources lie between the change and this resource.
+	near bool
+}
+
+type step struct {
+	from     state
+	distance int
+}
+
+type reach struct {
+	states map[state]step
+	// steps holds the nearest way to each affected resource.
+	steps map[string]struct {
+		state
+		distance int
+	}
+	off map[string]bool
+}
+
+func walk(g *graph.Graph, next links, start string) reach {
+	first := state{id: start, shaping: true, near: true}
+	r := reach{states: map[state]step{first: {}}, steps: map[string]struct {
+		state
+		distance int
+	}{}, off: map[string]bool{}}
+	queue := []state{first}
 	for len(queue) > 0 {
-		id := queue[0]
+		at := queue[0]
 		queue = queue[1:]
-		targets := next.always[id]
-		if id == start {
-			targets = append(slices.Clone(targets), next.first[id]...)
+		distance := r.states[at].distance
+		visit := func(to state) {
+			if _, seen := r.states[to]; seen || to.id == start {
+				return
+			}
+			r.states[to] = step{at, distance + 1}
+			queue = append(queue, to)
+			if _, known := r.steps[to.id]; !known && !to.whole {
+				r.steps[to.id] = struct {
+					state
+					distance int
+				}{to, distance + 1}
+			}
 		}
-		for _, target := range targets {
-			if _, seen := from[target]; !seen && (id == start || !next.ends[target]) {
-				from[target] = id
-				queue = append(queue, target)
+		for _, id := range next.users[at.id] {
+			// A bucket policy that names a role notices when the role changes, not
+			// when one of the role's own policies does.
+			if len(next.shapes[id]) > 0 && !at.near {
+				continue
+			}
+			visit(state{id: id, near: at.near && g.Nodes[id].Data})
+		}
+		for _, id := range next.parts[at.id] {
+			visit(state{id: id, whole: true})
+		}
+		for _, id := range next.off[at.id] {
+			r.off[id] = true
+		}
+		if at.whole {
+			continue
+		}
+		for _, id := range next.relays[at.id] {
+			visit(state{id: id, shaping: at.shaping})
+		}
+		if at.shaping {
+			for _, id := range next.shapes[at.id] {
+				visit(state{id: id, shaping: true})
 			}
 		}
 	}
-	delete(from, "")
-	return from
+	return r
 }
 
-func pathTo(from map[string]string, id string) []string {
-	path := []string{id}
-	for from[id] != "" {
-		id = from[id]
-		path = append(path, id)
+func (r reach) path(id string) []string {
+	path := []string{}
+	for at := r.steps[id].state; at.id != ""; at = r.states[at].from {
+		path = append(path, at.id)
 	}
 	slices.Reverse(path)
 	return path
 }
 
 // gaps lists what this analysis cannot see and that could matter.
-func (r *Report) gaps(g *graph.Graph) {
+func (r *Report) gaps(g *graph.Graph, off map[string]bool) {
+	if r.Basis == "what-if" && len(off) > 0 {
+		names := slices.Sorted(maps.Keys(off))
+		r.Gaps = append(r.Gaps, "switched off by the variable values in these files, so left out: "+few(names, 5))
+	}
 	for _, c := range r.Changed {
 		switch {
 		case !c.Found:

@@ -17,6 +17,8 @@ import (
 type Detail struct {
 	Change
 	Attributes []string
+	// Previous is the address the resource had before it was moved, if any.
+	Previous string
 }
 
 // Details is what impact analysis needs from a plan.
@@ -115,10 +117,13 @@ func ReadDetails(reader io.Reader) (Details, error) {
 	var document struct {
 		Errored  bool  `json:"errored"`
 		Complete *bool `json:"complete"`
-		Changes  []struct {
-			Address string  `json:"address"`
-			Type    string  `json:"type"`
-			Change  changed `json:"change"`
+		// A plan without any resources has only the planned values.
+		Planned *struct{} `json:"planned_values"`
+		Changes []struct {
+			Address  string  `json:"address"`
+			Previous string  `json:"previous_address"`
+			Type     string  `json:"type"`
+			Change   changed `json:"change"`
 		} `json:"resource_changes"`
 	}
 	if err := decode(reader, &document); err != nil {
@@ -127,13 +132,16 @@ func ReadDetails(reader io.Reader) (Details, error) {
 	if document.Errored {
 		return Details{}, fmt.Errorf("terraform stopped with an error while making this plan, so it is not whole")
 	}
+	if document.Changes == nil && document.Planned == nil {
+		return Details{}, fmt.Errorf("this is not terraform show -json output of a plan")
+	}
 	result := Details{Partial: document.Complete != nil && !*document.Complete}
 	changes := make([]Change, 0, len(document.Changes))
 	for _, c := range document.Changes {
 		change := Change{Address: c.Address, Type: c.Type}
 		change.Change.Actions = c.Change.Actions
 		changes = append(changes, change)
-		result.Changes = append(result.Changes, Detail{Change: change, Attributes: c.Change.Attributes})
+		result.Changes = append(result.Changes, Detail{Change: change, Attributes: c.Change.Attributes, Previous: c.Previous})
 	}
 	return result, validate(changes)
 }

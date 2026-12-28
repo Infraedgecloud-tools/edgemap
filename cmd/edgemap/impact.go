@@ -58,9 +58,6 @@ func impactCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(details.Changes) == 0 {
-				cmd.PrintErrln("warning: plan lists no resource changes; is this terraform show -json output of a plan, not of state?")
-			}
 			for _, detail := range details.Changes {
 				planned = append(planned, detail.Change)
 			}

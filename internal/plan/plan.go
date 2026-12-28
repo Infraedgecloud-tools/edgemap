@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Infraedgecloud-tools/edgemap/internal/catalog"
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 )
 
@@ -148,7 +149,7 @@ func Apply(g *graph.Graph, changes []Change) (map[string]string, error) {
 			if g.Nodes["plan-only"] == nil {
 				g.Nodes["plan-only"] = &graph.Node{ID: "plan-only", Type: "plan", Label: "Plan-only · placement unknown", Group: true}
 			}
-			g.Nodes[target] = &graph.Node{ID: target, Type: change.Type, Label: target, Container: "plan-only", Data: strings.HasPrefix(target, "data.") || strings.Contains(target, ".data.")}
+			g.Nodes[target] = &graph.Node{ID: target, Type: change.Type, Label: target, Container: "plan-only", Data: !catalog.Managed(target)}
 		}
 		if len(g.Nodes) > 10000 {
 			return nil, fmt.Errorf("plan exceeds 10000 graph nodes")

@@ -21,7 +21,7 @@ The pipeline builds the full graph, applies optional plan metadata, filters disp
 
 ## Parsing and resolution
 
-`Source.Load(ctx, dir)` reads one directory. The Terraform adapter accepts `.tf` and `.tf.json`; the graph builder decides when to load child module directories. HCL nested and dynamic blocks retain their attributes with nested paths. Dynamic blocks are inspected, not expanded.
+`Source.Load(ctx, dir)` reads one directory. The Terraform adapter accepts `.tf`, `.tf.json`, `.tofu` and `.tofu.json`, lets a `.tofu` file replace the `.tf` file of the same name as OpenTofu does, and merges `override` files argument by argument; the graph builder decides when to load child module directories. HCL nested and dynamic blocks retain their attributes with nested paths. Dynamic blocks are inspected, not expanded.
 
 Attributes keep raw expressions, traversals, the parsed expression and, when available, literal values. `internal/eval` works out expressions as far as the files allow. Its inputs are variable defaults, the variable files Terraform loads itself, `--var-file`, locals and module inputs. Resource attributes, data sources, module outputs, `each`, `count`, `path` and `terraform` are unknown, and unknowns propagate. Functions that read files, the clock or randomness exist but always return unknown; nothing in the package performs I/O except reading variable files. Values are bounded (64 KiB, 1,024 elements, two nested loops) and anything larger becomes unknown.
 
@@ -61,7 +61,7 @@ Switched-off nodes are removed unless `--show-disabled` is set. With `--plan`, t
 
 ## Change impact
 
-`internal/impact` walks the full graph backwards from what changes, before any display filtering. It uses the reference edges, the references that nesting replaces (`Graph.Nested`) and, for the types in `internal/catalog/effects.go`, the resource whose behaviour they change (`Node.Affects`). `--base` adds the nodes and edges of the earlier configuration. `plan.ReadDetails` is the one place that looks at `before` and `after`: it compares each top-level attribute and keeps the names of those that differ. The drawing passes the reached nodes to the display filter as `Options.Only`. See [change impact](impact.md).
+`internal/impact` walks the full graph backwards from what changes, before any display filtering. It uses the reference edges, the dependencies that diagrams leave out (`Graph.Nested`) and, for the types in `internal/catalog/effects.go`, the resource whose behaviour they change (`Node.Affects`). `--base` adds the nodes and edges of the earlier configuration. `plan.ReadDetails` is the one place that looks at `before` and `after`: it compares each top-level attribute and keeps the names of those that differ. The drawing passes the reached nodes to the display filter as `Options.Only`. See [change impact](impact.md).
 
 ## Rendering and I/O
 
