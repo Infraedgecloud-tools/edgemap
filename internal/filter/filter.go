@@ -9,7 +9,11 @@ import (
 	"github.com/Infraedgecloud-tools/edgemap/internal/graph"
 )
 
-type Options struct{ ShowIAM, ShowData, ShowSG, ShowDisabled, ShowWiring, ShowRepeats bool }
+type Options struct {
+	ShowIAM, ShowData, ShowSG, ShowDisabled, ShowWiring, ShowRepeats bool
+	// Only, when set, limits the drawing to these nodes and what contains them.
+	Only map[string]bool
+}
 
 func Apply(input *graph.Graph, options Options) *graph.Graph {
 	result := &graph.Graph{Nodes: map[string]*graph.Node{}, Warnings: append([]string(nil), input.Warnings...)}
@@ -21,7 +25,7 @@ func Apply(input *graph.Graph, options Options) *graph.Graph {
 		}
 		// A data-source VPC is still the real container of the resources placed in it;
 		// it is hidden only when nothing visible remains inside (pruned below).
-		hidden[id] = off || (node.Data && !node.Group && !options.ShowData) || (iam(node.Type) && !options.ShowIAM) || (sg(node.Type) && !options.ShowSG)
+		hidden[id] = off || (node.Data && !node.Group && !options.ShowData) || (iam(node.Type) && !options.ShowIAM) || (sg(node.Type) && !options.ShowSG) || (options.Only != nil && !node.Group && !options.Only[id])
 	}
 	folded := map[string]string{}
 	if !options.ShowWiring {
@@ -259,7 +263,7 @@ func prune(result *graph.Graph, options Options) {
 		}
 		removed := false
 		for id, n := range result.Nodes {
-			if n.Group && (graph.Synthetic(n.Type) && !used[id] || n.Data && !options.ShowData && !contains[id]) {
+			if n.Group && (graph.Synthetic(n.Type) && !used[id] || n.Data && !options.ShowData && !contains[id] || options.Only != nil && !options.Only[id] && !contains[id]) {
 				delete(result.Nodes, id)
 				removed = true
 			}

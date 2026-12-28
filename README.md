@@ -28,8 +28,11 @@ by their public `https://icons.terrastruct.com` URLs, never by local cache paths
 ```sh
 edgemap render [dir]
 edgemap inspect [dir]
+edgemap impact [dir] --plan plan.json
 edgemap version
 ```
+
+Flags of `render`:
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
@@ -91,9 +94,17 @@ Local modules and already-installed modules are expanded. Other modules remain
 collapsed. The standard AWS VPC module has synthetic public/private tiers so
 its subnet outputs can place callers without downloading the module.
 
+## What a change affects
+
+`edgemap impact` lists what depends on a planned change, with the chain that
+connects them, and can draw just that part. It knows, for example, that a policy
+reaches a function through its attachment and role. `--change ADDRESS` asks the
+same without a plan, and `--format json` is meant for other tools. See
+[change impact](docs/impact.md) for the rules, the limits and the report format.
+
 ## Plan overlays
 
-Use `--plan /path/to/plan.json` with JSON from `terraform show -json`. Only
+Use `render --plan /path/to/plan.json` with JSON from `terraform show -json`. Only
 resource addresses, types and action lists are retained; before/after values
 are skipped. Plans stay local and must never be committed or uploaded.
 

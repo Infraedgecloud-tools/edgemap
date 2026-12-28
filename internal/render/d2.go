@@ -164,7 +164,10 @@ func label(n *graph.Node) string {
 	lines := strings.Split(n.Label, "\n")
 	switch {
 	case n.Type == "aws_vpc" || n.Type == "aws_vpc_module":
-		lines = []string{"VPC · " + lines[0]}
+		// An unnamed VPC is already called after its type.
+		if lines[0] != "VPC" {
+			lines = []string{"VPC · " + lines[0]}
+		}
 		if n.Data {
 			lines[0] += " (data source)"
 		}

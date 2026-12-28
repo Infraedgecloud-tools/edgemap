@@ -559,17 +559,25 @@ func (b *builder) references(n *Node, keys ...string) []string {
 }
 
 func (b *builder) edges() {
-	counts := map[[2]string]int{}
+	counts, nested := map[[2]string]int{}, map[[2]string]int{}
 	for _, id := range b.graph.IDs() {
 		n := b.graph.Nodes[id]
 		refs := b.references(n)
 		refs = append(refs, b.resolveAll(b.moduleDeps[id], map[string]bool{})...)
 		for _, ref := range refs {
-			if ref != id && !b.graph.Ancestor(id, ref) {
+			switch {
+			case ref == id:
+			case b.graph.Ancestor(id, ref):
+				nested[[2]string{id, ref}]++
+			default:
 				counts[[2]string{id, ref}]++
 			}
 		}
 	}
+	b.graph.Edges, b.graph.Nested = sortedEdges(counts), sortedEdges(nested)
+}
+
+func sortedEdges(counts map[[2]string]int) []Edge {
 	keys := make([][2]string, 0, len(counts))
 	for key := range counts {
 		keys = append(keys, key)
@@ -580,9 +588,11 @@ func (b *builder) edges() {
 		}
 		return keys[i][1] < keys[j][1]
 	})
+	var edges []Edge
 	for _, key := range keys {
-		b.graph.Edges = append(b.graph.Edges, Edge{From: key[0], To: key[1], Count: counts[key]})
+		edges = append(edges, Edge{From: key[0], To: key[1], Count: counts[key]})
 	}
+	return edges
 }
 
 func overrideFile(name string) bool {

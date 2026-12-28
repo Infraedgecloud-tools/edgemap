@@ -20,6 +20,10 @@ func (b *builder) wiring() {
 		if n.Group || n.Data {
 			continue
 		}
+		if effect, ok := catalog.EffectOf(n.Type); ok {
+			n.Affects = slices.Compact(b.references(n, effect.On...))
+			n.Affects = slices.DeleteFunc(n.Affects, func(target string) bool { return target == id })
+		}
 		var owners []string
 		wiring, listed := catalog.WiringFor(n.Type)
 		if len(wiring.Owner) > 0 {

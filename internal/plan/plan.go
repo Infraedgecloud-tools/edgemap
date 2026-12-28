@@ -22,39 +22,53 @@ type Change struct {
 func Read(reader io.Reader) ([]Change, error) {
 	// Unknown fields, including before/after, are skipped by encoding/json.
 	// No generic map or RawMessage can retain their values.
-	limited := &io.LimitedReader{R: reader, N: 16<<20 + 1}
-	decoder := json.NewDecoder(limited)
 	var document struct {
 		Changes []Change `json:"resource_changes"`
 	}
-	if err := decoder.Decode(&document); err != nil {
-		return nil, fmt.Errorf("invalid plan JSON")
+	if err := decode(reader, &document); err != nil {
+		return nil, err
+	}
+	if err := validate(document.Changes); err != nil {
+		return nil, err
+	}
+	return document.Changes, nil
+}
+
+func decode(reader io.Reader, document any) error {
+	limited := &io.LimitedReader{R: reader, N: 16<<20 + 1}
+	decoder := json.NewDecoder(limited)
+	if err := decoder.Decode(document); err != nil {
+		return fmt.Errorf("invalid plan JSON")
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return nil, fmt.Errorf("plan contains trailing data")
+		return fmt.Errorf("plan contains trailing data")
 	}
 	if limited.N == 0 {
-		return nil, fmt.Errorf("plan exceeds 16 MiB limit")
+		return fmt.Errorf("plan exceeds 16 MiB limit")
 	}
-	for _, change := range document.Changes {
+	return nil
+}
+
+func validate(changes []Change) error {
+	for _, change := range changes {
 		if change.Address == "" || change.Type == "" {
-			return nil, fmt.Errorf("plan change missing address or type")
+			return fmt.Errorf("plan change missing address or type")
 		}
 		if len(change.Change.Actions) == 0 {
-			return nil, fmt.Errorf("plan change missing actions")
+			return fmt.Errorf("plan change missing actions")
 		}
 		for _, action := range change.Change.Actions {
 			if strings.Contains(action, ",") {
-				return nil, fmt.Errorf("unsupported plan action")
+				return fmt.Errorf("unsupported plan action")
 			}
 		}
 		switch strings.Join(change.Change.Actions, ",") {
 		case "create", "update", "delete", "no-op", "read", "forget", "delete,create", "create,delete", "create,forget":
 		default:
-			return nil, fmt.Errorf("unsupported plan action sequence")
+			return fmt.Errorf("unsupported plan action sequence")
 		}
 	}
-	return document.Changes, nil
+	return nil
 }
 
 // Address removes instance keys while respecting escaped quoted strings.
@@ -100,6 +114,22 @@ func Address(input string) (string, error) {
 	return out.String(), nil
 }
 
+// Locate returns the node that draws an address without instance keys: the
+// resource, or the collapsed module that contains it. It is empty when the
+// configuration has neither.
+func Locate(g *graph.Graph, id string) string {
+	if g.Nodes[id] != nil {
+		return id
+	}
+	for candidate := id; strings.Contains(candidate, "."); {
+		candidate = candidate[:strings.LastIndex(candidate, ".")]
+		if node := g.Nodes[candidate]; node != nil && (node.Type == "module" || node.Type == "aws_vpc_module") {
+			return candidate
+		}
+	}
+	return ""
+}
+
 type counts struct{ total, after, create, update, delete, unchanged, forget int }
 
 // Apply adds action badges and tombstones for resources absent from configuration.
@@ -110,15 +140,9 @@ func Apply(g *graph.Graph, changes []Change) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		target := id
-		if g.Nodes[target] == nil {
-			for candidate := id; strings.Contains(candidate, "."); {
-				candidate = candidate[:strings.LastIndex(candidate, ".")]
-				if node := g.Nodes[candidate]; node != nil && (node.Type == "module" || node.Type == "aws_vpc_module") {
-					target = candidate
-					break
-				}
-			}
+		target := Locate(g, id)
+		if target == "" {
+			target = id
 		}
 		if g.Nodes[target] == nil {
 			if g.Nodes["plan-only"] == nil {

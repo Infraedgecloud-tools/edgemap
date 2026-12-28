@@ -13,6 +13,7 @@ Edgemap describes declared infrastructure from local files. It does not run Terr
 | `internal/eval` | Static evaluation of variables, locals and pure functions |
 | `internal/scorecard` | Development tool that scores diagrams of pinned public projects |
 | `internal/plan` | Metadata-only plan decoding, instance counts and action annotations |
+| `internal/impact` | What a planned or supposed change reaches, and the report of it |
 | `internal/filter` | Display-only IAM/data/security-group filtering and badges |
 | `internal/render` | Deterministic D2 emission, layouts, SVG and icon handling |
 
@@ -44,7 +45,7 @@ Edges point from a referencing resource to the resource it references. Multiple 
 
 ## Plans and filtering
 
-`--plan` accepts local `terraform show -json` output. Typed decoding retains only `resource_changes[].address`, `.type` and `.change.actions`; `before`, `after` and other values are skipped, not copied into the graph. The CLI reads the bounded plan bytes in memory. Plans are never uploaded, and diagnostics avoid echoing rejected input values.
+`--plan` accepts local `terraform show -json` output. Typed decoding retains only `resource_changes[].address`, `.type` and `.change.actions`; `before`, `after` and other values are skipped, not copied into the graph. `impact` is the exception described below. The CLI reads the bounded plan bytes in memory. Plans are never uploaded, and diagnostics avoid echoing rejected input values.
 
 Instance keys collapse onto their resource address. Badges count records and actions from the supplied plan: pure deletes or `forget` entries are absent from the after-plan count, while replacements count in both create and destroy. Mixed instances use destroy-red over change-amber over create-green. `forget` is grey and explicitly means leaving infrastructure in place, not destroying it. Collapsed modules show aggregate plan-resource counts. Resources absent from configuration appear in a `Plan-only · placement unknown` container; values are not inspected to invent placement. A partial plan only supplies counts for the records it contains.
 
@@ -57,6 +58,10 @@ Types the catalog does not list still fold when their name ends in a joining wor
 After naming, `internal/filter/repeats.go` merges repeats. Two regions merge when their nodes, badges, planned changes and arrows match once the region name is taken out of module names. Four or more leaf resources merge when their type, container, badges, planned change and arrows match. The surviving node lists what it stands for in `Repeats`. Attributes are not compared, so merged resources can differ in settings the diagram does not show.
 
 Switched-off nodes are removed unless `--show-disabled` is set. With `--plan`, the plan decides: any resource it mentions is drawn. Empty synthetic containers are pruned, while visible real VPCs remain.
+
+## Change impact
+
+`internal/impact` walks the full graph backwards from what changes, before any display filtering. It uses the reference edges, the references that nesting replaces (`Graph.Nested`) and, for the types in `internal/catalog/effects.go`, the resource whose behaviour they change (`Node.Affects`). `--base` adds the nodes and edges of the earlier configuration. `plan.ReadDetails` is the one place that looks at `before` and `after`: it compares each top-level attribute and keeps the names of those that differ. The drawing passes the reached nodes to the display filter as `Options.Only`. See [change impact](impact.md).
 
 ## Rendering and I/O
 
