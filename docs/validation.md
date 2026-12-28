@@ -1,5 +1,17 @@
 # Validation record
 
+## v0.1.0-rc.2 (`main` at `e94f97a`, 2026-12-28)
+
+| Check | Result |
+| --- | --- |
+| Release run [52309316746](https://github.com/Infraedgecloud-tools/edgemap/actions/runs/52309316746): build and publish, Homebrew on macOS and Linux, Action on macOS and Linux | Pass |
+| The same run, Action on Windows | **Fail**: the runner has no `unzip`. See [releasing](releasing.md) |
+| Published assets | All six match `checksums.txt` |
+| Extracted `linux_amd64` binary | `version` prints `0.1.0-rc.2`; `multi-az` renders byte for byte as in `docs/examples`; `impact` runs |
+| `go install …/cmd/edgemap@v0.1.0-rc.2` | Builds; `version` prints `0.1.0-rc.2` |
+
+## v0.1.0-rc.1
+
 This records what was verified for `v0.1.0-rc.1` (`main` at `4571514`, 2026-10-22).
 Release mechanics are in [releasing](releasing.md).
 
