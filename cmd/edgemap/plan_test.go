@@ -40,7 +40,7 @@ func TestPlanRenderCollapsesIndexedActionsAndExcludesValues(t *testing.T) {
 	}{
 		{"workers\\naws_instance", "×3 after plan · create 1 · change 1 · destroy 2 · unchanged 1", "#C0392B"},
 		{"fixed\\naws_instance", `×2 after plan · create 1 · change 1"`, "#B76E00"},
-		{"archive\\naws_s3_bucket", `×1 after plan · create 1"`, "#16803C"},
+		{"archive\\naws_s3_bucket", `will be created"`, "#16803C"},
 	} {
 		block := d2NodeBlock(t, d2, tc.label)
 		if !strings.Contains(block, tc.count) {
@@ -53,7 +53,7 @@ func TestPlanRenderCollapsesIndexedActionsAndExcludesValues(t *testing.T) {
 			t.Errorf("%s retains stale static fan-out badge", tc.label)
 		}
 	}
-	if !strings.Contains(d2, "priority: destroy > change > create") {
+	if !strings.Contains(d2, "destroy or replace") {
 		t.Error("plan color priority legend missing")
 	}
 	if strings.Contains(d2, "x]y") {

@@ -56,6 +56,11 @@ diagram is pleasant, which is why steps 2 and 4 are done by eye.
 | 4 | Colours, icons beside text, automatic direction | 97.0 | 85.6 |
 | 5, before | `secure-baseline` and `eks-sso` move to the tuned set; two unseen projects replace them | 91.3 | 91.4 |
 | 5 | Draw identical regions and interchangeable siblings once; fold unlisted attachments | 95.8 | 92.5 |
+| 6 | Icons for whole services, modules and containers; tinted boxes; boxes sized to their text | 95.8 | 92.5 |
+
+Round 6 changes only what icons look like, so the standard run, which has none,
+does not move. With `-icons` it went from 94.0 to 94.8 on the tuned projects and
+from 90.4 to 91.0 on the held-out ones.
 
 ## Next
 

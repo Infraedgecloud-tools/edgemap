@@ -34,6 +34,6 @@ func newCommand() *cobra.Command {
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), buildVersion(version, info, ok))
 		return err
 	}})
-	root.AddCommand(inspectCommand(), renderCommand())
+	root.AddCommand(inspectCommand(), renderCommand(), impactCommand())
 	return root
 }

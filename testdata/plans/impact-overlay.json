@@ -1,0 +1,12 @@
+{
+  "format_version": "1.2",
+  "complete": true,
+  "errored": false,
+  "resource_changes": [
+    {"address": "aws_iam_policy.read", "type": "aws_iam_policy", "change": {"actions": ["update"], "before": {"policy": "FAKE_VALUE_ONE", "tags": {}}, "after": {"policy": "FAKE_VALUE_TWO", "tags": {}}}},
+    {"address": "aws_vpc_security_group_ingress_rule.database", "type": "aws_vpc_security_group_ingress_rule", "change": {"actions": ["delete", "create"], "replace_paths": [["security_group_id"]]}},
+    {"address": "aws_sqs_queue.jobs", "type": "aws_sqs_queue", "change": {"actions": ["delete"]}},
+    {"address": "aws_lambda_event_source_mapping.jobs", "type": "aws_lambda_event_source_mapping", "change": {"actions": ["delete"]}},
+    {"address": "aws_vpc.app", "type": "aws_vpc", "change": {"actions": ["update"], "before": {"tags": {"Owner": "FAKE_VALUE_ONE"}}, "after": {"tags": {"Owner": "FAKE_VALUE_TWO"}}}}
+  ]
+}

@@ -28,8 +28,11 @@ by their public `https://icons.terrastruct.com` URLs, never by local cache paths
 ```sh
 edgemap render [dir]
 edgemap inspect [dir]
+edgemap impact [dir] --plan plan.json
 edgemap version
 ```
+
+Flags of `render`:
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
@@ -37,7 +40,7 @@ edgemap version
 | `--out` | `diagram.svg` | Output path; extension must match format |
 | `--format` | `svg` | `svg` (plus D2 sidecar) or `d2` only |
 | `--layout` | `elk` | `elk` or `dagre` |
-| `--no-icons` | false | Completely disable icon fetching |
+| `--no-icons` | false | Completely disable icon fetching (also on `impact`) |
 | `--show-iam` | false | Draw IAM resources instead of badges |
 | `--show-data` | false | Draw data sources |
 | `--show-sg` | false | Draw security groups and rules instead of badges |
@@ -91,9 +94,17 @@ Local modules and already-installed modules are expanded. Other modules remain
 collapsed. The standard AWS VPC module has synthetic public/private tiers so
 its subnet outputs can place callers without downloading the module.
 
+## What a change affects
+
+`edgemap impact` lists what depends on a planned change, with the chain that
+connects them, and can draw just that part. It knows, for example, that a policy
+reaches a function through its attachment and role. `--change ADDRESS` asks the
+same without a plan, and `--format json` is meant for other tools. See
+[change impact](docs/impact.md) for the rules, the limits and the report format.
+
 ## Plan overlays
 
-Use `--plan /path/to/plan.json` with JSON from `terraform show -json`. Only
+Use `render --plan /path/to/plan.json` with JSON from `terraform show -json`. Only
 resource addresses, types and action lists are retained; before/after values
 are skipped. Plans stay local and must never be committed or uploaded.
 
@@ -117,10 +128,11 @@ use grey and explicitly say that infrastructure remains.
 - Symlinked and special-file inputs are skipped. Individual input files are limited
   to 16 MiB, module nesting to 32 levels, expanded module calls to 10,000 and parsed
   nodes to 10,000; exceeding the load or node limit stops with an error.
-- Default SVG renders fetch a small fixed set of AWS icons from
+- SVG drawings, `impact --svg` included, fetch a fixed set of AWS icons from
   `https://icons.terrastruct.com` and cache them under the user cache directory.
   Fetch failures use plain shapes with a warning; after the first network failure
-  no further icons are requested. `--format d2` and `--no-icons` make no requests.
+  no further icons are requested. `--format d2`, `--no-icons` and `impact`
+  without `--svg` make no requests.
 - No telemetry, cloud API calls, module downloads, or Terraform subprocesses.
 
 ## Contributing

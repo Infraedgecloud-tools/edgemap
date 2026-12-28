@@ -20,6 +20,10 @@ func (b *builder) wiring() {
 		if n.Group || n.Data {
 			continue
 		}
+		if effect, ok := catalog.EffectOf(n.Type); ok {
+			n.Affects = slices.Compact(b.references(n, effect.On...))
+			n.Affects = slices.DeleteFunc(n.Affects, func(target string) bool { return target == id })
+		}
 		var owners []string
 		wiring, listed := catalog.WiringFor(n.Type)
 		if len(wiring.Owner) > 0 {
@@ -58,6 +62,15 @@ func (b *builder) wiring() {
 		if wiring.Silent && len(owners) == 0 {
 			owners = append(owners, outgoing[id]...)
 			slices.SortStableFunc(owners, func(x, y string) int { return b.kinship(n, y) - b.kinship(n, x) })
+		}
+		if n.Affects == nil && catalog.Extends(n.Type) {
+			// An unlisted attachment or policy still acts on what it is named after.
+			for _, target := range owners {
+				if target != id && slices.Contains(outgoing[id], target) {
+					n.Affects = []string{target}
+					break
+				}
+			}
 		}
 		n.Owners, n.Silent = slices.DeleteFunc(owners, func(o string) bool { return o == id }), wiring.Silent
 	}

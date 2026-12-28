@@ -78,6 +78,7 @@ func Best(ctx context.Context, g *graph.Graph, options Options, layout, iconDir 
 	if options.Direction == "auto" {
 		directions = []string{"down", "right"}
 	}
+	options.layout = layout
 	var best []byte
 	chosen := ""
 	for _, direction := range directions {

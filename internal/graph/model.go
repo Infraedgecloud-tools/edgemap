@@ -27,6 +27,9 @@ type Node struct {
 	Owners []string
 	// Silent wiring does not pass its references on to its owner.
 	Silent bool
+	// Affects lists what a change to this resource changes the behaviour of, in
+	// addition to whatever refers to it.
+	Affects []string
 	// Change is the planned action that dominates this node, if any.
 	Change string
 	// Folded lists the wiring drawn as part of this node.
@@ -41,8 +44,12 @@ type Edge struct {
 }
 
 type Graph struct {
-	Nodes    map[string]*Node
-	Edges    []Edge
+	Nodes map[string]*Node
+	Edges []Edge
+	// Nested holds the dependencies that diagrams leave out: references that
+	// nesting already shows, such as a subnet's to its VPC, what the provider of a
+	// resource is configured from, and what each.value may stand for in a module.
+	Nested   []Edge
 	Warnings []string
 	// Omitted counts switched-off resources removed by the display filter.
 	Omitted int

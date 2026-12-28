@@ -13,6 +13,7 @@ Edgemap describes declared infrastructure from local files. It does not run Terr
 | `internal/eval` | Static evaluation of variables, locals and pure functions |
 | `internal/scorecard` | Development tool that scores diagrams of pinned public projects |
 | `internal/plan` | Metadata-only plan decoding, instance counts and action annotations |
+| `internal/impact` | What a planned or supposed change reaches, and the report of it |
 | `internal/filter` | Display-only IAM/data/security-group filtering and badges |
 | `internal/render` | Deterministic D2 emission, layouts, SVG and icon handling |
 
@@ -20,7 +21,7 @@ The pipeline builds the full graph, applies optional plan metadata, filters disp
 
 ## Parsing and resolution
 
-`Source.Load(ctx, dir)` reads one directory. The Terraform adapter accepts `.tf` and `.tf.json`; the graph builder decides when to load child module directories. HCL nested and dynamic blocks retain their attributes with nested paths. Dynamic blocks are inspected, not expanded.
+`Source.Load(ctx, dir)` reads one directory. The Terraform adapter accepts `.tf`, `.tf.json`, `.tofu` and `.tofu.json`, lets a `.tofu` file replace the `.tf` file of the same name as OpenTofu does, and merges `override` files argument by argument; the graph builder decides when to load child module directories. HCL nested and dynamic blocks retain their attributes with nested paths. Dynamic blocks are inspected, not expanded.
 
 Attributes keep raw expressions, traversals, the parsed expression and, when available, literal values. `internal/eval` works out expressions as far as the files allow. Its inputs are variable defaults, the variable files Terraform loads itself, `--var-file`, locals and module inputs. Resource attributes, data sources, module outputs, `each`, `count`, `path` and `terraform` are unknown, and unknowns propagate. Functions that read files, the clock or randomness exist but always return unknown; nothing in the package performs I/O except reading variable files. Values are bounded (64 KiB, 1,024 elements, two nested loops) and anything larger becomes unknown.
 
@@ -44,7 +45,7 @@ Edges point from a referencing resource to the resource it references. Multiple 
 
 ## Plans and filtering
 
-`--plan` accepts local `terraform show -json` output. Typed decoding retains only `resource_changes[].address`, `.type` and `.change.actions`; `before`, `after` and other values are skipped, not copied into the graph. The CLI reads the bounded plan bytes in memory. Plans are never uploaded, and diagnostics avoid echoing rejected input values.
+`--plan` accepts local `terraform show -json` output. Typed decoding retains only `resource_changes[].address`, `.type` and `.change.actions`; `before`, `after` and other values are skipped, not copied into the graph. `impact` is the exception described below. The CLI reads the bounded plan bytes in memory. Plans are never uploaded, and diagnostics avoid echoing rejected input values.
 
 Instance keys collapse onto their resource address. Badges count records and actions from the supplied plan: pure deletes or `forget` entries are absent from the after-plan count, while replacements count in both create and destroy. Mixed instances use destroy-red over change-amber over create-green. `forget` is grey and explicitly means leaving infrastructure in place, not destroying it. Collapsed modules show aggregate plan-resource counts. Resources absent from configuration appear in a `Plan-only · placement unknown` container; values are not inspected to invent placement. A partial plan only supplies counts for the records it contains.
 
@@ -58,11 +59,15 @@ After naming, `internal/filter/repeats.go` merges repeats. Two regions merge whe
 
 Switched-off nodes are removed unless `--show-disabled` is set. With `--plan`, the plan decides: any resource it mentions is drawn. Empty synthetic containers are pruned, while visible real VPCs remain.
 
+## Change impact
+
+`internal/impact` walks the full graph backwards from what changes, before any display filtering. It uses the reference edges, the dependencies that diagrams leave out (`Graph.Nested`) and, for the types in `internal/catalog/effects.go`, the resource whose behaviour they change (`Node.Affects`). `--base` adds the nodes and edges of the earlier configuration. `plan.ReadDetails` is the one place that looks at `before` and `after`: it compares each top-level attribute and keeps the names of those that differ. The drawing passes the reached nodes to the display filter as `Options.Only`. See [change impact](impact.md).
+
 ## Rendering and I/O
 
 The renderer emits nodes in sorted address order and quotes labels. D2 identifiers are derived from addresses so Terraform names cannot become D2 syntax. SVG uses the embedded D2 ELK or Dagre layout; the D2 text is the stable golden-test boundary. SVG bytes are not promised to be stable across dependency upgrades.
 
-The icon path fetches catalog-selected HTTPS assets, caches them beneath `os.UserCacheDir()/edgemap`, and bundles local images into SVG. Fetch or icon-render failures fall back to plain shapes with warnings. `--no-icons` disables icon requests. The SVG compile reads cached local files, while the written `.d2` file refers to the public icon URLs, so it contains no machine paths. `--format d2` makes no requests.
+`internal/catalog/icons.go` chooses an icon by resource type, then by service prefix, by registry module name, or by kind of container. The icon path fetches catalog-selected HTTPS assets, caches them beneath `os.UserCacheDir()/edgemap`, and bundles local images into SVG. Fetch or icon-render failures fall back to plain shapes with warnings. `--no-icons` disables icon requests. The SVG compile reads cached local files, while the written `.d2` file refers to the public icon URLs, so it contains no machine paths. `--format d2` makes no requests.
 
 Configuration files, the module manifest and plan input are limited to 16 MiB each. Plan action sequences are validated before annotation. Graph construction and plan overlay have a 10,000-node guardrail; module expansion is bounded by nesting depth. Non-regular files and file symlinks are skipped with warnings. Module directories are resolved separately; directory cycles and excessive nesting are diagnosed. These checks are not a filesystem sandbox: local module paths can reference directories outside the root.
 

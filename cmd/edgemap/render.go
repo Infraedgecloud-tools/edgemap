@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -67,7 +68,7 @@ func renderCommand() *cobra.Command {
 		}
 		g = filter.Apply(g, filters)
 		options.Colors = plan.Colors(g)
-		var warnings []string
+		options.Keys = keys(options.Colors)
 		// The SVG compile reads cached local files; the .d2 file people keep or share
 		// refers to the public icon URLs instead, so it holds no machine paths.
 		portable := options
@@ -82,26 +83,16 @@ func renderCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeOutputs(cmd, warnings, g, output{out, []byte(d2)})
+			return writeOutputs(cmd, nil, g, output{out, []byte(d2)})
 		}
-		var icons render.IconSet
-		if !noIcons {
-			icons, warnings = render.Icons(cmd.Context(), g)
-			options.Icons = icons.Files
-		}
-		svg, chosen, err := render.Best(cmd.Context(), g, options, layout, icons.Dir)
-		if err != nil && len(options.Icons) > 0 {
-			options.Icons = nil
-			warnings = append(warnings, "icon render failed; using plain shapes")
-			svg, chosen, err = render.Best(cmd.Context(), g, options, layout, "")
-		}
+		svg, chosen, warnings, err := drawSVG(cmd.Context(), g, &options, layout, noIcons)
 		if err != nil {
 			return err
 		}
 		// Keep the sidecar's icons consistent with what the SVG actually shows.
-		for kind := range portable.Icons {
-			if options.Icons[kind] == "" {
-				delete(portable.Icons, kind)
+		for icon := range portable.Icons {
+			if options.Icons[icon] == "" {
+				delete(portable.Icons, icon)
 			}
 		}
 		portable.Direction = chosen
@@ -127,6 +118,42 @@ func renderCommand() *cobra.Command {
 	flags.BoolVar(&filters.ShowDisabled, "show-disabled", false, "Draw resources whose count or for_each makes none")
 	flags.StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
 	return cmd
+}
+
+// drawSVG lays out a diagram with icons unless noIcons is set, and falls back to
+// plain shapes when they fail. options.Icons is left holding the icons drawn.
+func drawSVG(ctx context.Context, g *graph.Graph, options *render.Options, layout string, noIcons bool) ([]byte, string, []string, error) {
+	var icons render.IconSet
+	var warnings []string
+	if !noIcons {
+		icons, warnings = render.Icons(ctx, g)
+		options.Icons = icons.Files
+	}
+	svg, chosen, err := render.Best(ctx, g, *options, layout, icons.Dir)
+	if err != nil && len(options.Icons) > 0 {
+		options.Icons = nil
+		warnings = append(warnings, "icon render failed; using plain shapes")
+		svg, chosen, err = render.Best(ctx, g, *options, layout, "")
+	}
+	return svg, chosen, warnings, err
+}
+
+// affectedColor outlines what is not changed but depends on something that is.
+const affectedColor = "#2563EB"
+
+// keys explains the colours that a diagram uses, and no others.
+func keys(colors map[string]string) []render.Key {
+	used := map[string]bool{}
+	for _, color := range colors {
+		used[color] = true
+	}
+	var out []render.Key
+	for _, key := range append(plan.Keys(), render.Key{Color: affectedColor, Text: "affected"}) {
+		if used[key.Color] {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 type output struct {

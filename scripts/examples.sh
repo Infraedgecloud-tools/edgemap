@@ -9,4 +9,5 @@ for fixture in two-tier multi-az local-modules vpc-module for-each broken existi
 done
 # A synthetic plan (addresses, types and actions only) drives the overlay example.
 "$bin" render testdata/two-tier --plan testdata/plans/two-tier-overlay.json --out docs/examples/plan-overlay.svg
+"$bin" impact testdata/impact/after --base testdata/impact/before --plan testdata/plans/impact-overlay.json --svg docs/examples/impact.svg >/dev/null
 rm -f docs/examples/*.d2 "$bin"
