@@ -86,9 +86,11 @@ bundled, and two resources that refer to each other share a double-headed
 arrow. An arrow to a subnet is dropped when placement already says it. Nesting replaces child-to-parent edges. Provider blocks,
 variables, locals, outputs and Terraform backend configuration are never drawn.
 IAM and security groups are hidden by default and summarized as badges on their
-consumers. Data sources are hidden, except that a `data "aws_vpc"` still draws
-as a VPC container while it holds visible resources. Use the `--show-*` flags to
-reveal them.
+consumers. Data sources are hidden, and so are published modules that only work
+out names or address ranges, except that a `data "aws_vpc"` still draws as a VPC
+container while it holds visible resources. Use the `--show-*` flags to reveal
+them. A directory with nothing else in it, such as an IAM stack, shows them
+anyway.
 
 Local modules and already-installed modules are expanded. Other modules remain
 collapsed. The standard AWS VPC module has synthetic public/private tiers so
@@ -155,7 +157,7 @@ release archives. AWS icons are fetched separately and are not vendored here.
 
 ## Improving the diagrams
 
-`go run ./internal/scorecard` renders 18 pinned public projects and scores how
+`go run ./internal/scorecard` renders 22 pinned public projects and scores how
 readable each diagram is. CI fails if a score drops. See
 [the quality loop](docs/quality-loop.md).
 

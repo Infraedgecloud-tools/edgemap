@@ -44,6 +44,11 @@ func renderCommand() *cobra.Command {
 		if len(args) > 0 {
 			dir = args[0]
 		}
+		if planPath == "" { // a plan can remove everything that a directory held
+			if err := parse.Check(dir); err != nil {
+				return err
+			}
+		}
 		g, err := graph.BuildWith(cmd.Context(), parse.Terraform{}, dir, graph.Options{VarFiles: varFiles, KeepDisabled: planPath != "" || filters.ShowDisabled})
 		if err != nil {
 			return err
@@ -66,7 +71,10 @@ func renderCommand() *cobra.Command {
 			}
 			options.Legend = plan.Legend
 		}
-		g = filter.Apply(g, filters)
+		g, note := visible(g, filters)
+		if note != "" {
+			cmd.PrintErrln("warning:", note)
+		}
 		options.Colors = plan.Colors(g)
 		options.Keys = keys(options.Colors)
 		// The SVG compile reads cached local files; the .d2 file people keep or share
@@ -118,6 +126,23 @@ func renderCommand() *cobra.Command {
 	flags.BoolVar(&filters.ShowDisabled, "show-disabled", false, "Draw resources whose count or for_each makes none")
 	flags.StringArrayVar(&varFiles, "var-file", nil, "Variable file to apply, as terraform plan -var-file (repeatable)")
 	return cmd
+}
+
+// visible hides what the filters hide, unless that would leave an empty picture.
+func visible(g *graph.Graph, filters filter.Options) (*graph.Graph, string) {
+	drawn := filter.Apply(g, filters)
+	if len(drawn.Nodes) > 0 {
+		return drawn, ""
+	}
+	filters.ShowIAM, filters.ShowSG = true, true
+	if everything := filter.Apply(g, filters); len(everything.Nodes) > 0 {
+		return everything, "only IAM and security groups here; drawing them"
+	}
+	filters.ShowData = true
+	if everything := filter.Apply(g, filters); len(everything.Nodes) > 0 {
+		return everything, "nothing here creates infrastructure; drawing what it reads"
+	}
+	return drawn, "no resources to draw"
 }
 
 // drawSVG lays out a diagram with icons unless noIcons is set, and falls back to

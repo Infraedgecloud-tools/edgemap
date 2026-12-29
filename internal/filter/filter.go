@@ -26,7 +26,7 @@ func Apply(input *graph.Graph, options Options) *graph.Graph {
 		}
 		// A data-source VPC is still the real container of the resources placed in it;
 		// it is hidden only when nothing visible remains inside (pruned below).
-		hidden[id] = off || (node.Data && !node.Group && !options.ShowData) || (iam(node.Type) && !options.ShowIAM) || (sg(node.Type) && !options.ShowSG) || (options.Only != nil && !node.Group && !options.Only[id])
+		hidden[id] = off || ((node.Data && !node.Group || helper(node)) && !options.ShowData) || (iam(node.Type) && !options.ShowIAM) || (sg(node.Type) && !options.ShowSG) || (options.Only != nil && !node.Group && !options.Only[id])
 	}
 	folded := map[string]string{}
 	if !options.ShowWiring {
@@ -327,11 +327,18 @@ func Lost(input, result *graph.Graph) []string {
 	var lost []string
 	for _, id := range input.IDs() {
 		n := input.Nodes[id]
-		if !accounted[id] && !n.Disabled && !n.Data && !n.Group && !iam(n.Type) && !sg(n.Type) {
+		if !accounted[id] && !n.Disabled && !n.Data && !helper(n) && !n.Group && !iam(n.Type) && !sg(n.Type) {
 			lost = append(lost, id)
 		}
 	}
 	return lost
+}
+
+// helper reports whether a node is a module that only works out names, tags or
+// address ranges. A planned change shows that it makes something after all.
+func helper(n *graph.Node) bool {
+	source, _ := n.Attributes["source"].Value.(string)
+	return n.Type == "module" && n.Change == "" && catalog.HelperModule(source)
 }
 
 func iam(kind string) bool { return strings.HasPrefix(kind, "aws_iam_") }

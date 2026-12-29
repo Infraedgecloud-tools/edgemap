@@ -11,10 +11,14 @@
   {"name": "wordpress-fargate", "repo": "futurice/terraform-examples", "commit": "c191f7bcb0fa786b68c7b3904b6f3bbb90881fc6", "dir": "aws/wordpress_fargate"},
   {"name": "secure-baseline", "repo": "nozaq/terraform-aws-secure-baseline", "commit": "8e41fb01fd50bdb041f61c438223cde0f1453e54", "dir": "examples/simple"},
   {"name": "eks-sso", "repo": "aws-ia/terraform-aws-eks-blueprints", "commit": "fc40e64615785b3dc4db88e57c45a6687ca026b5", "dir": "patterns/sso-iam-identity-center"},
+  {"name": "ecs-fullstack", "repo": "aws-samples/amazon-ecs-fullstack-app-terraform", "commit": "98ee8e693a5ebc4b14f3dfe731bdc786637c1eb4", "dir": "Infrastructure"},
+  {"name": "cloud-wan", "repo": "aws-ia/terraform-aws-vpc", "commit": "afe3b07d98fc9b1d22564eb6218fb5ef94c890a5", "dir": "examples/cloud_wan"},
   {"name": "eks-node-group", "holdout": true, "repo": "terraform-aws-modules/terraform-aws-eks", "commit": "f057d60777dce405957db9afe9a22cac1783a365", "dir": "examples/eks-managed-node-group"},
   {"name": "lambda-api", "holdout": true, "repo": "futurice/terraform-examples", "commit": "c191f7bcb0fa786b68c7b3904b6f3bbb90881fc6", "dir": "aws/aws_lambda_api"},
   {"name": "ecs-queue", "holdout": true, "repo": "aws-ia/ecs-blueprints", "commit": "ee02ffc075c0c2aacad604bc72e8685579ac14a5", "dir": "terraform/patterns/queue-processing"},
   {"name": "atlantis", "holdout": true, "repo": "terraform-aws-modules/terraform-aws-atlantis", "commit": "7b7073e574bdd1a8f07a501f91c3a408c042cfb1", "dir": "examples/github-complete"},
   {"name": "tutorial-196", "holdout": true, "repo": "antonputra/tutorials", "commit": "6420bf3526f99240ce1e048c0ca6b97b5e15c1d3", "dir": "lessons/196/terraform"},
-  {"name": "tutorial-118", "holdout": true, "repo": "antonputra/tutorials", "commit": "6420bf3526f99240ce1e048c0ca6b97b5e15c1d3", "dir": "lessons/118/terraform"}
+  {"name": "tutorial-118", "holdout": true, "repo": "antonputra/tutorials", "commit": "6420bf3526f99240ce1e048c0ca6b97b5e15c1d3", "dir": "lessons/118/terraform"},
+  {"name": "github-runner", "holdout": true, "repo": "philips-labs/terraform-aws-github-runner", "commit": "3355ae029d598d7baf096eebafd19bfd5429bbaa", "dir": "examples/default"},
+  {"name": "vpclink-alb", "holdout": true, "repo": "aws-samples/serverless-patterns", "commit": "b1955920ec67393d879035a900378cb98f0655ef", "dir": "apigw-rest-vpclink-pvt-alb/terraform"}
 ]

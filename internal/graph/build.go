@@ -482,7 +482,7 @@ func awsModule(src string) bool {
 	return strings.HasPrefix(repoName(address), "terraform-aws-")
 }
 
-// vpcModule reports whether a collapsed module source is the community AWS VPC
+// vpcModule reports whether a collapsed module source is a published AWS VPC
 // module itself, which is drawn as the VPC its siblings are placed inside.
 //
 // The match has to be exact. Testing for the substring "/terraform-aws-vpc"
@@ -500,7 +500,7 @@ func vpcModule(src string) bool {
 		return false
 	}
 	if parts := registryParts(address, remote); parts != nil {
-		return parts[0] == "terraform-aws-modules" && parts[1] == "vpc" && parts[2] == "aws"
+		return parts[1] == "vpc" && parts[2] == "aws"
 	}
 	return repoName(address) == "terraform-aws-vpc"
 }
@@ -553,7 +553,8 @@ func (b *builder) resolve(ref string, seen map[string]bool) []string {
 	// Expanded modules expose only declared outputs.
 	parts := strings.Split(ref, ".")
 	for i := len(parts) - 1; i >= 2; i-- {
-		if parts[i-2] == "module" {
+		// An output can share its name with a resource type inside the module.
+		if parts[i-2] == "module" && !b.declared(parts, i) {
 			key := strings.Join(parts[:i], ".") + ".output." + parts[i]
 			if refs, ok := b.outputs[key]; ok {
 				return b.resolveAll(refs, seen)
@@ -582,6 +583,15 @@ func (b *builder) resolve(ref string, seen map[string]bool) []string {
 		candidate = candidate[:i]
 	}
 	return nil
+}
+
+// declared reports whether a resource or data source address starts at parts[i].
+func (b *builder) declared(parts []string, i int) bool {
+	end := i + 2
+	if parts[i] == "data" {
+		end++
+	}
+	return end <= len(parts) && b.graph.Nodes[strings.Join(parts[:end], ".")] != nil
 }
 
 func (b *builder) resolveAll(refs []string, seen map[string]bool) []string {

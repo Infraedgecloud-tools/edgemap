@@ -203,7 +203,13 @@ func validIcon(data []byte) bool {
 				if attr.Name.Space == "xmlns" || key == "xmlns" {
 					continue // namespace declarations are URIs by definition
 				}
-				if (key == "style" && !safeCSS(value)) || strings.HasPrefix(key, "on") || (key == "href" && !strings.HasPrefix(value, "#")) ||
+				if key == "style" {
+					if !safeCSS(attr.Value) {
+						return false
+					}
+					continue
+				}
+				if strings.HasPrefix(key, "on") || (key == "href" && !strings.HasPrefix(value, "#")) ||
 					strings.Contains(value, "url(") && !fragmentURL.MatchString(value) || strings.Contains(value, ":") && remoteValue.MatchString(value) {
 					return false
 				}
