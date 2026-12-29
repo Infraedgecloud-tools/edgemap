@@ -111,6 +111,11 @@ var AWS = map[string]Resource{
 	"aws_athena_workgroup":                        {Service: "Athena", Icon: "Analytics/Amazon-Athena.svg"},
 	"aws_glue_job":                                {Service: "Glue job", Icon: "Analytics/AWS-Glue.svg"},
 	"aws_glue_catalog_database":                   {Service: "Glue database", Icon: "Analytics/AWS-Glue.svg"},
+	"aws_codedeploy_app":                          {Service: "CodeDeploy", Icon: "Developer%20Tools/AWS-CodeDeploy.svg"},
+	"aws_codedeploy_deployment_group":             {Service: "Deployment group", Icon: "Developer%20Tools/AWS-CodeDeploy.svg"},
+	"aws_default_route_table":                     {Service: "Default route table"},
+	"aws_networkmanager_core_network":             {Service: "Cloud WAN"},
+	"aws_networkmanager_global_network":           {Service: "Global network"},
 	"aws_codepipeline":                            {Service: "CodePipeline", Icon: "Developer%20Tools/AWS-CodePipeline.svg"},
 	"aws_codebuild_project":                       {Service: "CodeBuild", Icon: "Developer%20Tools/AWS-CodeBuild.svg"},
 }

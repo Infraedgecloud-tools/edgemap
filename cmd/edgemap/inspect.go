@@ -17,6 +17,9 @@ func inspectCommand() *cobra.Command {
 		if len(args) > 0 {
 			dir = args[0]
 		}
+		if err := parse.Check(dir); err != nil {
+			return err
+		}
 		g, err := graph.BuildWith(cmd.Context(), parse.Terraform{}, dir, graph.Options{VarFiles: varFiles})
 		if err != nil {
 			return err

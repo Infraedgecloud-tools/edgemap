@@ -803,6 +803,10 @@ func TestVPCModuleSources(t *testing.T) {
 		// a second VPC.
 		"terraform-aws-modules/vpc/aws//modules/vpc-endpoints": false,
 
+		// Other publishers' VPC modules hold a VPC just the same.
+		"cloudposse/vpc/aws": true,
+		"aws-ia/vpc/aws":     true,
+
 		// Another provider's VPC, and an unrelated module from the same owner.
 		"terraform-google-modules/network/google":   false,
 		"terraform-aws-modules/eks/aws":             false,
@@ -858,5 +862,31 @@ module "shared" { source = "example/shared/aws" }
 	})
 	if strings.Contains(strings.Join(inside.Warnings, "\n"), "outside the configuration root") {
 		t.Fatalf("warned for a module inside the root: %q", inside.Warnings)
+	}
+}
+
+func TestOutputNamedAfterResourceType(t *testing.T) {
+	g := graphFromFiles(t, map[string]string{
+		"main.tf": `provider "aws" { region = "eu-west-2" }
+module "net" { source = "./net" }
+resource "aws_lb" "app" { subnets = [module.net.aws_subnet] }
+`,
+		"net/main.tf": `resource "aws_vpc" "aws_vpc" {}
+data "aws_vpc" "other" {}
+resource "aws_subnet" "private" { vpc_id = aws_vpc.aws_vpc.id }
+resource "aws_subnet" "elsewhere" { vpc_id = data.aws_vpc.other.id }
+output "aws_vpc" { value = aws_vpc.aws_vpc.id }
+output "aws_subnet" { value = aws_subnet.private.id }
+output "data" { value = "x" }
+`,
+	})
+	for id, want := range map[string]string{
+		"module.net.aws_subnet.private":   "module.net.aws_vpc.aws_vpc.tier.private",
+		"module.net.aws_subnet.elsewhere": "module.net.data.aws_vpc.other.tier.subnets",
+		"aws_lb.app":                      "module.net.aws_vpc.aws_vpc.tier.private",
+	} {
+		if got := g.Nodes[id].Container; got != want {
+			t.Errorf("%s is in %q, want %q", id, got, want)
+		}
 	}
 }

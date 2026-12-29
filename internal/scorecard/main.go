@@ -147,6 +147,8 @@ func report(rows []Row, previous map[string]Row) []string {
 			if row.Score < old.Score-1 {
 				regressed = append(regressed, row.Name)
 			}
+		} else {
+			old.Score = row.Score // a new project does not change the mean
 		}
 		name := row.Name
 		if row.Holdout {

@@ -2,8 +2,9 @@ package render
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
-	"path/filepath"
+	"os"
 	"regexp"
 	"strconv"
 
@@ -13,21 +14,19 @@ import (
 	"github.com/d2lang/d2/d2layouts/d2elklayout"
 	"github.com/d2lang/d2/d2lib"
 	"github.com/d2lang/d2/d2renderers/d2svg"
-	"github.com/d2lang/d2/lib/imgbundler"
-	"github.com/d2lang/d2/lib/log"
-	"github.com/d2lang/d2/lib/simplelog"
 	"github.com/d2lang/d2/lib/textmeasure"
 )
 
 // spacing is closer than D2's own, which leaves so much room around boxes and
 // arrows that the text of a large diagram becomes too small to read.
-var spacing = d2elklayout.ConfigurableOpts{
-	Algorithm:       d2elklayout.DefaultOpts.Algorithm,
-	NodeSpacing:     40,
-	EdgeNodeSpacing: 20,
-	Padding:         "[top=24,left=24,bottom=24,right=24]",
-	SelfLoopSpacing: d2elklayout.DefaultOpts.SelfLoopSpacing,
-}
+var spacing = func() d2elklayout.Options {
+	options := d2elklayout.DefaultOptions()
+	options.NodeSpacing = 40
+	options.EdgeNodeSpacing = 20
+	*options.EdgeEdgeSpacing = 20
+	options.Padding = "[top=24,left=24,bottom=24,right=24]"
+	return options
+}()
 
 // SVG compiles D2 source and inlines icons. Relative icon references are
 // resolved against iconDir.
@@ -51,10 +50,9 @@ func SVG(ctx context.Context, input, layout, iconDir string) ([]byte, error) {
 			return nil, fmt.Errorf("unsupported layout %s", engine)
 		}
 	}
-	ctx = log.WithDefault(ctx)
 	padding := int64(40)
 	opts := &d2svg.RenderOpts{Pad: &padding}
-	diagram, _, err := d2lib.Compile(ctx, input, &d2lib.CompileOptions{Layout: &layout, LayoutResolver: resolver, Ruler: ruler}, opts)
+	diagram, _, err := d2lib.Compile(ctx, input, &d2lib.CompileOptions{Layout: &layout, LayoutResolver: resolver, Ruler: ruler})
 	if err != nil {
 		return nil, fmt.Errorf("compile D2: %w", err)
 	}
@@ -62,11 +60,40 @@ func SVG(ctx context.Context, input, layout, iconDir string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("render SVG: %w", err)
 	}
-	bundled, err := imgbundler.BundleLocal(ctx, simplelog.Make(nil, nil, nil), filepath.Join(iconDir, "diagram.d2"), svg, false)
+	bundled, err := embedIcons(svg, iconDir)
 	if err != nil {
 		return nil, fmt.Errorf("bundle local icons: %w", err)
 	}
 	return bundled, nil
+}
+
+var iconReference = regexp.MustCompile(`<image href="([^":]+\.svg)"`)
+
+// embedIcons replaces references to icon files in dir with their content.
+func embedIcons(svg []byte, dir string) ([]byte, error) {
+	if !iconReference.Match(svg) {
+		return svg, nil
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	embedded := map[string][]byte{}
+	var failed error
+	svg = iconReference.ReplaceAllFunc(svg, func(match []byte) []byte {
+		name := string(iconReference.FindSubmatch(match)[1])
+		if embedded[name] == nil {
+			data, err := root.ReadFile(name)
+			if err != nil {
+				failed = err
+				return match
+			}
+			embedded[name] = []byte(`<image href="data:image/svg+xml;base64,` + base64.StdEncoding.EncodeToString(data) + `"`)
+		}
+		return embedded[name]
+	})
+	return svg, failed
 }
 
 var viewBox = regexp.MustCompile(`viewBox="0 0 (\d+) (\d+)"`)

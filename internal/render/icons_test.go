@@ -89,3 +89,17 @@ func TestCachedCatalogIconsStayValid(t *testing.T) {
 		}
 	}
 }
+
+func TestIconWithGradientStyle(t *testing.T) {
+	for style, want := range map[string]bool{
+		"fill:url(#Pink_Gradient)":                     true,
+		"fill:none;stroke:#fff":                        true,
+		"fill:url(https://example.com/a.svg#x)":        false,
+		"fill:url(#a);background:url(//example.com/b)": false,
+		"@import 'https://example.com/a.css'":          false,
+	} {
+		if got := validIcon([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><rect style="` + style + `"/></svg>`)); got != want {
+			t.Errorf("style %q: valid = %v, want %v", style, got, want)
+		}
+	}
+}

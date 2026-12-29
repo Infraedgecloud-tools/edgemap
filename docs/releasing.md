@@ -16,7 +16,7 @@
 - `main` is protected: the `verify` check is required (strict), changes arrive by pull request with no required approvals, history is linear, and administrators are included.
 - `Infraedgecloud-tools/homebrew-tap` exists. It stays empty until the first final release.
 - Store a fine-grained `TAP_TOKEN` Actions secret with repository **Contents: write** access scoped to the tap. The workflow's `GITHUB_TOKEN` has Contents: write only for the source repository; it cannot publish to the separate tap.
-- Use the versions pinned in CI: Go 1.27.3 and GoReleaser 2.18.3. The release workflow runs race-enabled tests before GoReleaser.
+- Use the versions pinned in CI: Go 1.27.5 and GoReleaser 2.18.3. The release workflow runs race-enabled tests before GoReleaser.
 
 ## Local checks
 

@@ -235,3 +235,46 @@ func TestRenderOutputsAreReadableAndReported(t *testing.T) {
 		t.Errorf("missing directory error = %v", err)
 	}
 }
+
+func TestRenderExplainsWhatIsMissing(t *testing.T) {
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"live/iam/main.tf":     `resource "aws_iam_role" "deploy" {}`,
+		"live/reads/main.tf":   `data "aws_vpc" "main" {}`,
+		"live/helper/main.tf":  `module "label" { source = "cloudposse/label/null" }`,
+		"live/none/main.tf":    `variable "unused" {}`,
+		".terraform/x/main.tf": ``,
+		"empty/README.md":      ``,
+	} {
+		file := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	output := filepath.Join(t.TempDir(), "diagram.svg")
+	for dir, want := range map[string]string{
+		"live/iam":    "only IAM and security groups here; drawing them",
+		"live/reads":  "nothing here creates infrastructure; drawing what it reads",
+		"live/helper": "nothing here creates infrastructure; drawing what it reads",
+		"live/none":   "no resources to draw",
+	} {
+		_, stderr, err := executeRender("render", filepath.Join(root, dir), "--no-icons", "--out", output)
+		if err != nil || !strings.Contains(stderr, want) {
+			t.Errorf("%s: error %v, stderr %q, want %q", dir, err, stderr, want)
+		}
+	}
+	list := strings.Join([]string{filepath.Join("live", "helper"), filepath.Join("live", "iam"), filepath.Join("live", "none"), filepath.Join("live", "reads")}, ", ")
+	for dir, want := range map[string]string{
+		".":     "no Terraform files in this directory; there are some in " + list,
+		"empty": "no Terraform files in this directory",
+	} {
+		for _, args := range [][]string{{"render", filepath.Join(root, dir), "--no-icons", "--out", output}, {"inspect", filepath.Join(root, dir)}} {
+			if _, _, err := executeRender(args...); err == nil || err.Error() != want {
+				t.Errorf("%s %s: error %v, want %q", args[0], dir, err, want)
+			}
+		}
+	}
+}
