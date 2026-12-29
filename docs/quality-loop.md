@@ -70,8 +70,8 @@ larger text, and draws default VPCs as containers with their subnets inside. It
 scores 97.7 on the tuned projects and 95.3 on the held-out ones, and no project
 lost points. With `-icons` it scores 96.7 and 94.2.
 
-Round 8 drew all 474 Terraform folders of eleven public repositories that the
-loop had never used. None failed, but looking at the pictures showed five faults:
+Round 8 drew all 474 Terraform folders of ten public repositories, nine of them
+new to the loop. None failed, but looking at the pictures showed five faults:
 a VPC stayed empty when a module output had the name of a resource type, three
 icons were refused, an IAM-only folder gave a blank picture, a folder without
 Terraform files gave a blank picture without a word, and modules that only make
